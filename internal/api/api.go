@@ -77,18 +77,24 @@ func (s *Server) get(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"url": svc.URL})
 }
 
-// fail logs err and answers with a generic message chosen by its kind.
+// fail logs err and answers with a generic message chosen by its kind. Each
+// server log line carries the trace attribute of the request when the access
+// log middleware put one in the context.
 func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
+	log := s.log
+	if trace := httpmw.TraceID(r.Context()); trace != "" {
+		log = log.With("trace", trace)
+	}
 	switch {
 	case errors.Is(err, provider.ErrNotFound):
 		httpmw.Error(w, http.StatusNotFound, "service not found")
 	case errors.Is(err, context.DeadlineExceeded):
-		s.log.WarnContext(r.Context(), "upstream timeout", "path", r.URL.Path, "error", err)
+		log.WarnContext(r.Context(), "upstream timeout", "path", r.URL.Path, "error", err)
 		httpmw.Error(w, http.StatusGatewayTimeout, "upstream timeout")
 	case errors.Is(err, context.Canceled):
 		httpmw.Error(w, http.StatusServiceUnavailable, "request cancelled")
 	default:
-		s.log.ErrorContext(r.Context(), "provider error", "path", r.URL.Path, "error", err)
+		log.ErrorContext(r.Context(), "provider error", "path", r.URL.Path, "error", err)
 		httpmw.Error(w, http.StatusBadGateway, "upstream error")
 	}
 }

@@ -153,6 +153,48 @@ func TestAccessLog(t *testing.T) {
 	}
 }
 
+func TestAccessLogTrace(t *testing.T) {
+	const id = "4bf92f3577b34da6a3ce929d0e0e4736"
+	tests := []struct {
+		name   string
+		header string
+		want   bool
+	}{
+		{"full header", id + "/0000000000000001;o=1", true},
+		{"id only", id, true},
+		{"id and options", id + ";o=1", true},
+		{"short id", id[:24], false},
+		{"non hex id", strings.Repeat("z", 32), false},
+		{"upper case id", strings.ToUpper(id), false},
+		{"empty header", "", false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var logs bytes.Buffer
+			var ctxID string
+			inner := http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+				ctxID = httpmw.TraceID(r.Context())
+			})
+			h := httpmw.AccessLog(slog.New(slog.NewJSONHandler(&logs, nil)), time.Now)(inner)
+			do(h, http.MethodGet, "/api/v1/services?token=abc", map[string]string{
+				httpmw.HeaderTrace: tc.header, "Authorization": "abc",
+			})
+			line := logs.String()
+			if got := strings.Contains(line, `"trace":"`+id+`"`); got != tc.want {
+				t.Errorf("trace attribute present = %v, want %v: %q", got, tc.want, line)
+			}
+			if got := ctxID == id; got != tc.want {
+				t.Errorf("context id = %q, want stored = %v", ctxID, tc.want)
+			}
+			for _, leak := range []string{"abc", "token", "o=1", "/0000000000000001", ";"} {
+				if strings.Contains(line, leak) {
+					t.Errorf("query string or header part leaked into the log: %q", line)
+				}
+			}
+		})
+	}
+}
+
 func TestDeadline(t *testing.T) {
 	var got time.Time
 	h := httpmw.Deadline(time.Minute)(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {

@@ -5,11 +5,14 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/PaulPerigault/GetUrlCloudRun/internal/api"
+	"github.com/PaulPerigault/GetUrlCloudRun/internal/httpmw"
 	"github.com/PaulPerigault/GetUrlCloudRun/internal/provider"
 	"github.com/PaulPerigault/GetUrlCloudRun/internal/provider/fake"
 )
@@ -129,5 +132,38 @@ func TestProviderDetailIsLoggedOnGenericFailure(t *testing.T) {
 	_, logs := serve(t, failing{err: errors.New("boom detail")}, "GET", "/api/v1/services")
 	if !strings.Contains(logs, "boom detail") {
 		t.Errorf("log = %q, want the provider error", logs)
+	}
+}
+
+func TestErrorLogCarriesTrace(t *testing.T) {
+	const id = "4bf92f3577b34da6a3ce929d0e0e4736"
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&logs, nil))
+	h := httpmw.AccessLog(logger, time.Now)(api.New(failing{err: errors.New("boom upstream")}, logger))
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/services?token=abc", nil)
+	req.Header.Set(httpmw.HeaderTrace, id+"/0000000000000001;o=1")
+	req.Header.Set("Authorization", "abc")
+	req.Header.Set("Cookie", "session=xyz")
+	h.ServeHTTP(httptest.NewRecorder(), req)
+	line := logs.String()
+	if n := strings.Count(line, `"trace":"`+id+`"`); n != 2 {
+		t.Errorf("the provider error and the access line must carry the trace, got %d: %q", n, line)
+	}
+	for _, leak := range []string{"abc", "token", "o=1", ";", "Cookie", "session", "xyz"} {
+		if strings.Contains(line, leak) {
+			t.Errorf("query string or header part leaked into the logs: %q", line)
+		}
+	}
+}
+
+func TestMalformedTraceIsIgnoredEverywhere(t *testing.T) {
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&logs, nil))
+	h := httpmw.AccessLog(logger, time.Now)(api.New(failing{err: errors.New("boom")}, logger))
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/services", nil)
+	req.Header.Set(httpmw.HeaderTrace, "not-a-trace")
+	h.ServeHTTP(httptest.NewRecorder(), req)
+	if line := logs.String(); strings.Contains(line, "trace") || strings.Contains(line, "not-a-trace") {
+		t.Errorf("malformed trace must not appear in logs: %q", line)
 	}
 }
