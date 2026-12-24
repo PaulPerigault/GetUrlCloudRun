@@ -1,9 +1,9 @@
 name: dependabot-automerge
 
 # Enables auto-merge (it still waits for the required `ci` check) on Dependabot
-# patch and minor updates only. Majors, updates of an unknown type (digests) and
-# infrastructure providers are left for review. The author of the PR is
-# checked, never github.actor. dev/automerge runs the script on real cases.
+# patch and minor updates only. Majors, 0.x minors, 0.0.x patches, updates of an
+# unknown type (digests) and infrastructure providers are left for review. The
+# author of the PR is checked, never github.actor. dev/automerge tests the script.
 on: pull_request
 
 permissions: {}
@@ -34,7 +34,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_URL: ${{ github.event.pull_request.html_url }}
           BRANCH: ${{ github.event.pull_request.head.ref }}
-          UPDATE_TYPE: ${{ steps.meta.outputs.update-type }}
           UPDATES: ${{ steps.meta.outputs.updated-dependencies-json }}
         run: |
           case "$BRANCH" in
@@ -42,14 +41,15 @@ jobs:
               echo "infrastructure provider: left for review"
               exit 0 ;;
           esac
-          case "$UPDATES" in
-            *'"updateType":""'*)
-              echo "one update has an unknown type: left for review"
-              exit 0 ;;
-          esac
-          case "$UPDATE_TYPE" in
-            version-update:semver-minor|version-update:semver-patch)
-              gh pr merge --auto --squash "$PR_URL" ;;
-            *)
-              echo "left for review: ${UPDATE_TYPE:-unknown update type}" ;;
-          esac
+          # Every update must be known to be compatible. Before 1.0 a minor may break
+          # (0.4 to 0.5), and before 0.1 a patch may too. Missing data means review.
+          if printf '%s' "$UPDATES" | jq -e '
+            def version: [.prevVersion, .newVersion] | map(select(. != null and . != "")) | first // "";
+            length > 0 and all(.[];
+              (.updateType == "version-update:semver-minor" and (version | test("^v?[1-9]")))
+              or (.updateType == "version-update:semver-patch" and (version | test("^v?([1-9]|0\\.[1-9])"))))
+          ' >/dev/null; then
+            gh pr merge --auto --squash "$PR_URL"
+          else
+            echo "major, unknown or 0.x update: left for review"
+          fi
