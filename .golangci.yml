@@ -75,6 +75,26 @@ linters:
               desc: the contract knows nothing about HTTP
             - pkg: cloud.google.com
               desc: only provider/gcp talks to Google
+        providertest:
+          list-mode: lax
+          files: ["**/internal/provider/providertest/**", "!**/*_test.go"]
+          deny:
+            - pkg: github.com/PaulPerigault/GetUrlCloudRun/internal/api
+              desc: the suite knows the contract only
+            - pkg: github.com/PaulPerigault/GetUrlCloudRun/internal/app
+              desc: the suite knows the contract only
+            - pkg: github.com/PaulPerigault/GetUrlCloudRun/internal/config
+              desc: the suite knows the contract only
+            - pkg: github.com/PaulPerigault/GetUrlCloudRun/internal/httpmw
+              desc: the suite knows the contract only
+            - pkg: github.com/PaulPerigault/GetUrlCloudRun/internal/provider/fake
+              desc: the suite knows the contract, not the implementations
+            - pkg: github.com/PaulPerigault/GetUrlCloudRun/internal/provider/gcp
+              desc: the suite knows the contract, not the implementations
+            - pkg: cloud.google.com
+              desc: only provider/gcp talks to Google
+            - pkg: google.golang.org
+              desc: only provider/gcp talks to Google
         fake:
           list-mode: lax
           files: ["**/internal/provider/fake/**", "!**/*_test.go"]
