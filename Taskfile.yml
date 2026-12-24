@@ -154,12 +154,13 @@ tasks:
 
   demo:docker:
     desc: Offline demo of the container (internal network, read-only, no capability), every route called and checked
+    deps: [docker:build]
     vars:
       DOCKER_ARCH: {sh: "docker version --format '{{`{{.Server.Arch}}`}}'"}
     cmds:
       - CGO_ENABLED=0 GOOS=linux GOARCH={{.DOCKER_ARCH}} go build -o bin/demo-linux ./dev/demo
       - defer: docker compose --profile check down --remove-orphans
-      - docker compose up --build --wait api
+      - docker compose up --wait api
       - docker compose run --rm --no-deps check
 
   security:
