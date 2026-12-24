@@ -25,6 +25,11 @@ type contractCase struct {
 
 var cases = []contractCase{
 	{"list is sorted by short name", listSorted},
+	{"pages of one cover the list once", pagesCover(1)},
+	{"pages of two cover the list once", pagesCover(2)},
+	{"a page larger than the list is the last one", pagesCover(provider.MaxPageSize)},
+	{"a token without a size continues the list", tokenAlone},
+	{"list refuses an unusable token", listBadToken},
 	{"get returns the service", getFound},
 	{"get of an absent name is ErrNotFound", notFound("missing")},
 	{"get of an empty name is ErrNotFound", notFound("")},
@@ -59,14 +64,72 @@ func seed() []provider.Service {
 }
 
 func listSorted(p provider.Provider) error {
-	got, err := p.ListServices(context.Background())
+	got, next, err := p.ListServices(context.Background(), provider.Page{})
 	if err != nil {
 		return fmt.Errorf("ListServices: %w", err)
 	}
-	want := seed()
-	slices.SortFunc(want, func(a, b provider.Service) int { return strings.Compare(a.Name, b.Name) })
+	if next != "" {
+		return fmt.Errorf("ListServices of the whole list returned the token %q", next)
+	}
+	want := sorted(seed())
 	if !slices.Equal(got, want) {
 		return fmt.Errorf("ListServices = %v, want %v", got, want)
+	}
+	return nil
+}
+
+func sorted(services []provider.Service) []provider.Service {
+	return slices.SortedFunc(slices.Values(services), func(a, b provider.Service) int {
+		return strings.Compare(a.Name, b.Name)
+	})
+}
+
+// pagesCover follows the tokens: every service comes exactly once, in pages
+// that are sorted and full, except the last one.
+func pagesCover(size int) func(provider.Provider) error {
+	return func(p provider.Provider) error {
+		want := seed()
+		pages := (len(want) + size - 1) / size
+		var got []provider.Service
+		token := ""
+		for i := 1; i <= pages; i++ {
+			page, next, err := p.ListServices(context.Background(), provider.Page{Size: size, Token: token})
+			if err != nil {
+				return fmt.Errorf("page %d: %w", i, err)
+			}
+			full := min(size, len(want)-len(got))
+			if len(page) != full || !slices.Equal(page, sorted(page)) || (next == "") != (i == pages) {
+				return fmt.Errorf("page %d = %v, token %q, want %d sorted services", i, page, next, full)
+			}
+			got, token = append(got, page...), next
+		}
+		if !slices.Equal(sorted(got), sorted(want)) {
+			return fmt.Errorf("pages = %v, want %v", got, want)
+		}
+		return nil
+	}
+}
+
+func tokenAlone(p provider.Provider) error {
+	first, next, err := p.ListServices(context.Background(), provider.Page{Size: 1})
+	if err != nil {
+		return fmt.Errorf("first page: %w", err)
+	}
+	rest, end, err := p.ListServices(context.Background(), provider.Page{Token: next})
+	if err != nil {
+		return fmt.Errorf("next page: %w", err)
+	}
+	got := append(first, rest...)
+	if len(first) != 1 || end != "" || !slices.Equal(sorted(got), sorted(seed())) {
+		return fmt.Errorf("services = %v, token %q, want every service once", got, end)
+	}
+	return nil
+}
+
+func listBadToken(p provider.Provider) error {
+	page := provider.Page{Size: 1, Token: "not a token"}
+	if _, _, err := p.ListServices(context.Background(), page); !errors.Is(err, provider.ErrInvalidToken) {
+		return fmt.Errorf("ListServices error = %s, want ErrInvalidToken", fmt.Sprint(err))
 	}
 	return nil
 }
@@ -101,7 +164,7 @@ func listDone(done doneContext, want error) func(provider.Provider) error {
 	return func(p provider.Provider) error {
 		ctx, cancel := done()
 		defer cancel()
-		if _, err := p.ListServices(ctx); !errors.Is(err, want) {
+		if _, _, err := p.ListServices(ctx, provider.Page{}); !errors.Is(err, want) {
 			return fmt.Errorf("ListServices error = %s, want %w", fmt.Sprint(err), want)
 		}
 		return nil

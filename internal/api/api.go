@@ -9,6 +9,8 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
+	"strconv"
 
 	"github.com/PaulPerigault/GetUrlCloudRun/internal/httpmw"
 	"github.com/PaulPerigault/GetUrlCloudRun/internal/provider"
@@ -23,7 +25,7 @@ type Server struct {
 // New returns the router. It serves:
 //
 //	GET /health
-//	GET /api/v1/services
+//	GET /api/v1/services, optionally with page_size and page_token
 //	GET /api/v1/services/{name}
 func New(p provider.Provider, log *slog.Logger) http.Handler {
 	s := &Server{provider: p, log: log}
@@ -51,8 +53,48 @@ func (s *Server) health(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "provider": s.provider.Name()})
 }
 
+// maxPageTokenLen bounds the length of an opaque page token accepted in the
+// query string. Real tokens are far shorter.
+const maxPageTokenLen = 512
+
+// pageFrom parses page_size and page_token. message is the fixed answer to the
+// client when a parameter is malformed or out of bounds. The page has a size as
+// soon as one parameter is present, even empty.
+func pageFrom(rawQuery string) (page provider.Page, message string) {
+	q, err := url.ParseQuery(rawQuery)
+	if err != nil {
+		return provider.Page{}, "invalid query string"
+	}
+	page.Token = q.Get("page_token")
+	if len(page.Token) > maxPageTokenLen {
+		return provider.Page{}, "invalid page_token"
+	}
+	if q.Has("page_token") {
+		page.Size = provider.MaxPageSize
+	}
+	if q.Has("page_size") {
+		n, err := strconv.Atoi(q.Get("page_size"))
+		if err != nil || n < 1 || n > provider.MaxPageSize {
+			return provider.Page{}, "invalid page_size"
+		}
+		page.Size = n
+	}
+	return page, ""
+}
+
+// pageResponse is the envelope returned when a pagination parameter is given.
+type pageResponse struct {
+	Services      []provider.Service `json:"services"`
+	NextPageToken string             `json:"next_page_token,omitempty"`
+}
+
 func (s *Server) list(w http.ResponseWriter, r *http.Request) {
-	services, err := s.provider.ListServices(r.Context())
+	page, message := pageFrom(r.URL.RawQuery)
+	if message != "" {
+		httpmw.Error(w, http.StatusBadRequest, message)
+		return
+	}
+	services, next, err := s.provider.ListServices(r.Context(), page)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -60,7 +102,11 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request) {
 	if services == nil {
 		services = []provider.Service{} // encode [] rather than null
 	}
-	writeJSON(w, http.StatusOK, services)
+	if page.Size == 0 {
+		writeJSON(w, http.StatusOK, services) // the pre-pagination shape, kept until v1.0.0
+		return
+	}
+	writeJSON(w, http.StatusOK, pageResponse{Services: services, NextPageToken: next})
 }
 
 func (s *Server) get(w http.ResponseWriter, r *http.Request) {
@@ -88,6 +134,9 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, provider.ErrNotFound):
 		httpmw.Error(w, http.StatusNotFound, "service not found")
+	case errors.Is(err, provider.ErrInvalidToken):
+		log.WarnContext(r.Context(), "page token refused", "path", r.URL.Path, "error", err)
+		httpmw.Error(w, http.StatusBadRequest, "invalid page_token")
 	case errors.Is(err, context.DeadlineExceeded):
 		log.WarnContext(r.Context(), "upstream timeout", "path", r.URL.Path, "error", err)
 		httpmw.Error(w, http.StatusGatewayTimeout, "upstream timeout")

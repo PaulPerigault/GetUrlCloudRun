@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -22,9 +23,11 @@ import (
 const parent = "projects/demo/locations/europe-west1"
 
 // stubServer is an in-process Cloud Run API served on a loopback port.
+// ListServices honours page_size and page_token, as the real API does.
 type stubServer struct {
 	runpb.UnimplementedServicesServer
 	services []provider.Service // served in this order
+	maxPage  int                // the API may return fewer than page_size, 0 for no limit
 	failList bool
 	failGet  bool
 }
@@ -36,11 +39,45 @@ func (s *stubServer) ListServices(_ context.Context, req *runpb.ListServicesRequ
 	if req.GetParent() != parent {
 		return nil, status.Error(codes.InvalidArgument, "bad parent "+req.GetParent())
 	}
+	if n := req.GetPageSize(); n < 1 || n > provider.MaxPageSize {
+		return nil, status.Error(codes.OutOfRange, "unbounded page")
+	}
+	start, err := stubStart(req.GetPageToken(), len(s.services))
+	if err != nil {
+		return nil, err
+	}
+	end := min(start+s.pageSize(req), len(s.services))
 	var out []*runpb.Service
-	for _, svc := range s.services {
+	for _, svc := range s.services[start:end] {
 		out = append(out, &runpb.Service{Name: parent + "/services/" + svc.Name, Uri: svc.URL})
 	}
-	return &runpb.ListServicesResponse{Services: out}, nil
+	next := ""
+	if end < len(s.services) {
+		next = strconv.Itoa(end)
+	}
+	return &runpb.ListServicesResponse{Services: out, NextPageToken: next}, nil
+}
+
+// stubStart turns a page token into an index into the services.
+func stubStart(token string, n int) (int, error) {
+	if token == "" {
+		return 0, nil
+	}
+	i, err := strconv.Atoi(token)
+	if err != nil || i < 0 || i > n {
+		return 0, status.Error(codes.InvalidArgument, "bad page token "+token)
+	}
+	return i, nil
+}
+
+// pageSize is the page size to serve. A request without one is refused by the
+// tests: every upstream call must be bounded.
+func (s *stubServer) pageSize(req *runpb.ListServicesRequest) int {
+	size := int(req.GetPageSize())
+	if s.maxPage > 0 {
+		return min(size, s.maxPage)
+	}
+	return size
 }
 
 func (s *stubServer) GetService(_ context.Context, req *runpb.GetServiceRequest) (*runpb.Service, error) {
@@ -89,6 +126,12 @@ func TestContract(t *testing.T) {
 	})
 }
 
+func TestContractWithShortUpstreamPages(t *testing.T) {
+	providertest.Run(t, func(t *testing.T, services []provider.Service) provider.Provider {
+		return newProvider(t, &stubServer{services: services, maxPage: 1})
+	})
+}
+
 func TestName(t *testing.T) {
 	if got := newProvider(t, &stubServer{}).Name(); got != "gcp" {
 		t.Errorf("Name() = %q", got)
@@ -97,7 +140,7 @@ func TestName(t *testing.T) {
 
 func TestAPIErrorsAreWrapped(t *testing.T) {
 	p := newProvider(t, &stubServer{failList: true, failGet: true})
-	if _, err := p.ListServices(context.Background()); err == nil || errors.Is(err, provider.ErrNotFound) {
+	if _, _, err := p.ListServices(context.Background(), provider.Page{}); err == nil || errors.Is(err, provider.ErrNotFound) {
 		t.Errorf("ListServices err = %v, want a non-NotFound error", err)
 	}
 	if _, err := p.GetService(context.Background(), "hello"); err == nil || errors.Is(err, provider.ErrNotFound) {

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"strconv"
 
 	"github.com/PaulPerigault/GetUrlCloudRun/internal/provider"
 )
@@ -40,12 +41,39 @@ func NewFrom(services []provider.Service) *Provider {
 // Name implements provider.Provider.
 func (p *Provider) Name() string { return "fake" }
 
-// ListServices implements provider.Provider.
-func (p *Provider) ListServices(ctx context.Context) ([]provider.Service, error) {
+// ListServices implements provider.Provider with in-memory paging: the page
+// token is the index of the first service of the next page.
+func (p *Provider) ListServices(ctx context.Context, page provider.Page) ([]provider.Service, string, error) {
 	if err := ctx.Err(); err != nil {
-		return nil, fmt.Errorf("fake: list services: %w", err)
+		return nil, "", fmt.Errorf("fake: list services: %w", err)
 	}
-	return append([]provider.Service(nil), p.services...), nil
+	page = page.WithDefaultSize()
+	start, err := fakeStart(page.Token, len(p.services))
+	if err != nil {
+		return nil, "", err
+	}
+	all := append([]provider.Service(nil), p.services...)
+	if page.Size <= 0 {
+		return all, "", nil
+	}
+	end := min(start+page.Size, len(all))
+	next := ""
+	if end < len(all) {
+		next = strconv.Itoa(end)
+	}
+	return all[start:end], next, nil
+}
+
+// fakeStart turns a page token into an index clamped to [0, n].
+func fakeStart(token string, n int) (int, error) {
+	if token == "" {
+		return 0, nil
+	}
+	i, err := strconv.Atoi(token)
+	if err != nil || i < 0 {
+		return 0, fmt.Errorf("%w: %q", provider.ErrInvalidToken, token)
+	}
+	return min(i, n), nil
 }
 
 // GetService implements provider.Provider.

@@ -16,8 +16,8 @@ type broken struct{ err error }
 
 func (b broken) Name() string { return "broken" }
 
-func (b broken) ListServices(context.Context) ([]provider.Service, error) {
-	return seed(), b.err
+func (b broken) ListServices(context.Context, provider.Page) ([]provider.Service, string, error) {
+	return seed(), "", b.err
 }
 
 func (b broken) GetService(context.Context, string) (provider.Service, error) {
@@ -33,8 +33,8 @@ func TestRun(t *testing.T) {
 // canceledOnly reports a cancelled context and misses an expired one.
 type canceledOnly struct{ broken }
 
-func (canceledOnly) ListServices(ctx context.Context) ([]provider.Service, error) {
-	return nil, onlyCanceled(ctx)
+func (canceledOnly) ListServices(ctx context.Context, _ provider.Page) ([]provider.Service, string, error) {
+	return nil, "", onlyCanceled(ctx)
 }
 
 func (canceledOnly) GetService(ctx context.Context, _ string) (provider.Service, error) {
