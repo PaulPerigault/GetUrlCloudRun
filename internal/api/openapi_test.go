@@ -476,6 +476,18 @@ func TestOpenAPIUsesOnlyCheckedKeywords(t *testing.T) {
 		t.Fatalf("the walk found %d schemas, the description has clearly more", len(schemas))
 	}
 	used := map[string]bool{}
+	for name, s := range sp.schemas {
+		for _, n := range nestedSchemas(s, nil) {
+			if ref, _ := n["$ref"].(string); strings.Contains(ref, "/") {
+				t.Errorf("docs/schemas/%s: %s must name a file of the same directory", name, ref)
+			}
+		}
+	}
+	for _, s := range sp.answerSchemas() {
+		if ref, ok := s["$ref"].(string); ok && !strings.HasPrefix(ref, "schemas/") {
+			t.Errorf("docs/openapi.json: %s must start with schemas/", ref)
+		}
+	}
 	for _, s := range schemas {
 		if err := knownKeywords(s); err != nil {
 			t.Error(err)
@@ -496,10 +508,16 @@ func TestOpenAPIUsesOnlyCheckedKeywords(t *testing.T) {
 
 // allSchemas collects the schema objects of the document, by position.
 func (sp spec) allSchemas() []map[string]any {
-	var out []map[string]any
+	out := sp.answerSchemas()
 	for _, s := range sp.schemas {
 		out = nestedSchemas(s, out)
 	}
+	return out
+}
+
+// answerSchemas collects the schemas written in docs/openapi.json itself.
+func (sp spec) answerSchemas() []map[string]any {
+	var out []map[string]any
 	for _, item := range keys(sp.root["paths"]) {
 		op := keys(keys(item)["get"])
 		for _, p := range list(op["parameters"]) {
