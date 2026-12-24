@@ -51,22 +51,44 @@ func (p *Provider) Close() error {
 // Name implements provider.Provider.
 func (p *Provider) Name() string { return "gcp" }
 
-// ListServices implements provider.Provider.
-func (p *Provider) ListServices(ctx context.Context) ([]provider.Service, error) {
-	it := p.client.ListServices(ctx, &runpb.ListServicesRequest{Parent: p.parent})
+// ListServices implements provider.Provider. Every upstream request carries a
+// page size, even when the caller asks for the whole list.
+func (p *Provider) ListServices(ctx context.Context, page provider.Page) ([]provider.Service, string, error) {
+	it := p.client.ListServices(ctx, &runpb.ListServicesRequest{Parent: p.parent, PageSize: provider.MaxPageSize})
+	raw, next, err := fetch(it, page.WithDefaultSize())
+	if page.Token != "" && status.Code(err) == codes.InvalidArgument {
+		return nil, "", fmt.Errorf("%w: %w", provider.ErrInvalidToken, err)
+	}
+	if err != nil {
+		return nil, "", callError(ctx, "list services", err)
+	}
 	var out []provider.Service
-	for {
-		s, err := it.Next()
-		if errors.Is(err, iterator.Done) {
-			break
-		}
-		if err != nil {
-			return nil, callError(ctx, "list services", err)
-		}
+	for _, s := range raw {
 		out = append(out, toService(s))
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
-	return out, nil
+	return out, next, nil
+}
+
+// fetch reads one page, or every service for a page without a size. The Admin
+// API may answer with fewer services than asked: the pager then asks for the
+// missing ones only, so that no service is dropped between two pages.
+func fetch(it *run.ServiceIterator, page provider.Page) ([]*runpb.Service, string, error) {
+	var raw []*runpb.Service
+	if page.Size > 0 {
+		next, err := iterator.NewPager(it, page.Size, page.Token).NextPage(&raw)
+		return raw, next, err
+	}
+	for {
+		s, err := it.Next()
+		if errors.Is(err, iterator.Done) {
+			return raw, "", nil
+		}
+		if err != nil {
+			return nil, "", err
+		}
+		raw = append(raw, s)
+	}
 }
 
 // GetService implements provider.Provider. One API call, no listing.

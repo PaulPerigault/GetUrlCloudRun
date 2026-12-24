@@ -21,8 +21,8 @@ import (
 type failing struct{ err error }
 
 func (f failing) Name() string { return "failing" }
-func (f failing) ListServices(context.Context) ([]provider.Service, error) {
-	return nil, f.err
+func (f failing) ListServices(context.Context, provider.Page) ([]provider.Service, string, error) {
+	return nil, "", f.err
 }
 func (f failing) GetService(context.Context, string) (provider.Service, error) {
 	return provider.Service{}, f.err
@@ -43,6 +43,26 @@ func fixtures(t *testing.T) provider.Provider {
 		{Name: "hello", URL: "https://hello.example"},
 		{Name: "catalog", URL: "https://catalog.example"},
 	})
+}
+
+func three(t *testing.T) provider.Provider {
+	t.Helper()
+	return fake.NewFrom([]provider.Service{
+		{Name: "a1", URL: "https://a1"},
+		{Name: "b2", URL: "https://b2"},
+		{Name: "c3", URL: "https://c3"},
+	})
+}
+
+// recording keeps the last provider.Page it received.
+type recording struct {
+	provider.Provider
+	got provider.Page
+}
+
+func (r *recording) ListServices(ctx context.Context, page provider.Page) ([]provider.Service, string, error) {
+	r.got = page
+	return r.Provider.ListServices(ctx, page)
 }
 
 func TestRoutes(t *testing.T) {
@@ -93,6 +113,83 @@ func TestEmptyListIsAnArrayNotNull(t *testing.T) {
 	rec, _ := serve(t, fake.NewFrom(nil), "GET", "/api/v1/services")
 	if strings.TrimSpace(rec.Body.String()) != "[]" {
 		t.Errorf("body = %q, want []", rec.Body.String())
+	}
+}
+
+func TestPaginationKeepsTheOldShapeWithoutParameters(t *testing.T) {
+	resp, _ := serve(t, three(t), "GET", "/api/v1/services")
+	want := `[{"name":"a1","url":"https://a1"},{"name":"b2","url":"https://b2"},{"name":"c3","url":"https://c3"}]`
+	if got := strings.TrimSpace(resp.Body.String()); got != want {
+		t.Errorf("body = %q, want %q", got, want)
+	}
+}
+
+func TestPaginationPagesAndToken(t *testing.T) {
+	tests := []struct {
+		name     string
+		query    string
+		wantBody string
+	}{
+		{"first page", "page_size=2",
+			`{"services":[{"name":"a1","url":"https://a1"},{"name":"b2","url":"https://b2"}],"next_page_token":"2"}`},
+		{"last page", "page_size=2&page_token=2",
+			`{"services":[{"name":"c3","url":"https://c3"}]}`},
+		{"token without a size", "page_token=1",
+			`{"services":[{"name":"b2","url":"https://b2"},{"name":"c3","url":"https://c3"}]}`},
+		{"empty token", "page_token=",
+			`{"services":[{"name":"a1","url":"https://a1"},{"name":"b2","url":"https://b2"},{"name":"c3","url":"https://c3"}]}`},
+		{"page beyond the end", "page_size=2&page_token=9", `{"services":[]}`},
+		{"page_size at max", "page_size=200",
+			`{"services":[{"name":"a1","url":"https://a1"},{"name":"b2","url":"https://b2"},{"name":"c3","url":"https://c3"}]}`},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			resp, _ := serve(t, three(t), "GET", "/api/v1/services?"+tc.query)
+			if resp.Code != 200 {
+				t.Fatalf("status = %d, want 200", resp.Code)
+			}
+			if got := strings.TrimSpace(resp.Body.String()); got != tc.wantBody {
+				t.Errorf("body = %q, want %q", got, tc.wantBody)
+			}
+		})
+	}
+}
+
+func TestPaginationRejectsBadParameters(t *testing.T) {
+	tests := []struct {
+		name     string
+		query    string
+		wantBody string
+	}{
+		{"zero", "page_size=0", `{"error":"invalid page_size"}`},
+		{"negative", "page_size=-1", `{"error":"invalid page_size"}`},
+		{"above max", "page_size=201", `{"error":"invalid page_size"}`},
+		{"empty size", "page_size=", `{"error":"invalid page_size"}`},
+		{"bad escape", "page_size=%zz", `{"error":"invalid query string"}`},
+		{"semicolon", "page_size=201;", `{"error":"invalid query string"}`},
+		{"not a number", "page_size=two", `{"error":"invalid page_size"}`},
+		{"huge", "page_size=99999999999999999999", `{"error":"invalid page_size"}`},
+		{"token too long", "page_token=" + strings.Repeat("t", 513), `{"error":"invalid page_token"}`},
+		{"token rejected by the provider", "page_size=1&page_token=zzz", `{"error":"invalid page_token"}`},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			resp, _ := serve(t, fixtures(t), "GET", "/api/v1/services?"+tc.query)
+			if resp.Code != 400 {
+				t.Fatalf("status = %d, want 400", resp.Code)
+			}
+			if got := strings.TrimSpace(resp.Body.String()); got != tc.wantBody {
+				t.Errorf("body = %q, want %q", got, tc.wantBody)
+			}
+		})
+	}
+}
+
+func TestPaginationPassesThePageToTheProvider(t *testing.T) {
+	rec := &recording{Provider: three(t)}
+	serve(t, rec, "GET", "/api/v1/services?page_size=2&page_token=1")
+	if rec.got != (provider.Page{Size: 2, Token: "1"}) {
+		t.Errorf("provider received %+v, want {Size:2 Token:1}", rec.got)
 	}
 }
 
