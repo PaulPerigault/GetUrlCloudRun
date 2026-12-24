@@ -27,13 +27,16 @@ curl -fsS -H "Authorization: Bearer ${TOKEN}" https://SERVICE_URL/api/v1/service
 ## Go, on Google Cloud
 
 `dev/clientexample/main.go` reads an identity token from the metadata server and calls the service. Run it on
-a Google Cloud machine whose service account has `roles/run.invoker`:
+a Google Cloud machine whose service account has `roles/run.invoker`. The audience of the token is the value of
+`-url`: the service URL, without a path.
 
 ```sh
 go run ./dev/clientexample -url https://SERVICE_URL
 ```
 
 ## Node, 22 or newer, on Google Cloud
+
+Save it as `client.mjs`. The audience is again the service URL, without a path.
 
 ```js
 const url = "https://SERVICE_URL";
