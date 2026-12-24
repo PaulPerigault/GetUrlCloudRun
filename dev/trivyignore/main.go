@@ -86,34 +86,23 @@ func parseEntry(text string) (id string, exp time.Time, problem string) {
 func (c *checker) expiry(exp time.Time) {
 	y, m, d := c.today.Date()
 	today := time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
-	if exp.Before(today) {
-		c.fail("expiry %s is before today", exp.Format(dateLayout))
+	if !exp.After(today) { // Trivy drops the exception at 00:00 UTC that day
+		c.fail("expiry %s has passed", exp.Format(dateLayout))
 	} else if exp.After(today.AddDate(0, 0, maxDaysAhead)) {
 		c.fail("expiry %s is more than %d days after today", exp.Format(dateLayout), maxDaysAhead)
 	}
 }
 
+// justification wants one comment line that holds both a text and a link, so a
+// heading above a bare link is not a reason.
 func (c *checker) justification() {
-	if len(c.reason) == 0 {
-		c.fail("no reason: comment lines sit directly above the entry")
-		return
-	}
-	var words []string
-	var link bool
 	for _, line := range c.reason {
-		for _, tok := range strings.Fields(strings.TrimPrefix(line, "#")) {
-			if strings.Contains(tok, "https://") {
-				link = true
-			} else {
-				words = append(words, tok)
-			}
+		before, _, linked := strings.Cut(strings.TrimLeft(line, "# "), "https://")
+		if linked && strings.TrimSpace(before) != "" {
+			return
 		}
 	}
-	if !link {
-		c.fail("reason has no https:// link")
-	} else if len(words) == 0 {
-		c.fail("reason has no text besides the https:// link")
-	}
+	c.fail("no reason: the line just above must be: # why it is accepted: https://link")
 }
 
 func (c *checker) fail(format string, args ...any) {

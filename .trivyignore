@@ -1,5 +1,5 @@
 # Exceptions of the image scan (docs/adr/0007-vulnerability-exceptions.md), checked by dev/trivyignore.
-# An entry has its reason and a link just above it, and at most 90 days:
+# An entry has its reason and a link on the line just above it, and at most 90 days:
 #   openssl is present but never loaded: https://avd.aquasec.com/nvd/cve-2026-12345
 #   CVE-2026-12345 exp:2026-12-31
 
