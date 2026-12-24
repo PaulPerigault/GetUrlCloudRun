@@ -142,7 +142,7 @@ internal/app/         wiring, server lifecycle, serve, healthcheck, version
 internal/api/         routes and handlers
 internal/httpmw/      recover, access log, CORS, rate limit, deadline
 internal/config/      environment variables
-internal/provider/    the contract, with fake/ and gcp/ implementations
+internal/provider/    the contract and its test suite, with fake/ and gcp/ implementations
 internal/version/     build metadata
 infra/                OpenTofu configuration, tests, allowed-destroys.txt
 dev/                  developer programs (checkdocs, readme-gen, covercheck, demo, toolfetch, plancheck, ...)

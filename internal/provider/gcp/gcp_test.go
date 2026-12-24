@@ -15,6 +15,7 @@ import (
 
 	"github.com/PaulPerigault/GetUrlCloudRun/internal/provider"
 	"github.com/PaulPerigault/GetUrlCloudRun/internal/provider/gcp"
+	"github.com/PaulPerigault/GetUrlCloudRun/internal/provider/providertest"
 )
 
 const parent = "projects/demo/locations/europe-west1"
@@ -22,7 +23,7 @@ const parent = "projects/demo/locations/europe-west1"
 // stubServer is an in-process Cloud Run API served on a loopback port.
 type stubServer struct {
 	runpb.UnimplementedServicesServer
-	services map[string]string
+	services []provider.Service // served in this order
 	failList bool
 	failGet  bool
 }
@@ -35,8 +36,8 @@ func (s *stubServer) ListServices(_ context.Context, req *runpb.ListServicesRequ
 		return nil, status.Error(codes.InvalidArgument, "bad parent "+req.GetParent())
 	}
 	var out []*runpb.Service
-	for name, url := range s.services {
-		out = append(out, &runpb.Service{Name: parent + "/services/" + name, Uri: url})
+	for _, svc := range s.services {
+		out = append(out, &runpb.Service{Name: parent + "/services/" + svc.Name, Uri: svc.URL})
 	}
 	return &runpb.ListServicesResponse{Services: out}, nil
 }
@@ -45,9 +46,9 @@ func (s *stubServer) GetService(_ context.Context, req *runpb.GetServiceRequest)
 	if s.failGet {
 		return nil, status.Error(codes.Unavailable, "down")
 	}
-	for name, url := range s.services {
-		if req.GetName() == parent+"/services/"+name {
-			return &runpb.Service{Name: req.GetName(), Uri: url}, nil
+	for _, svc := range s.services {
+		if req.GetName() == parent+"/services/"+svc.Name {
+			return &runpb.Service{Name: req.GetName(), Uri: svc.URL}, nil
 		}
 	}
 	return nil, status.Error(codes.NotFound, "no such service")
@@ -76,44 +77,15 @@ func newProvider(t *testing.T, stub *stubServer) *gcp.Provider {
 	return p
 }
 
-func TestListServicesSortedShortNames(t *testing.T) {
-	p := newProvider(t, &stubServer{services: map[string]string{"zeta": "https://z", "alpha": "https://a"}})
-	got, err := p.ListServices(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := []provider.Service{{Name: "alpha", URL: "https://a"}, {Name: "zeta", URL: "https://z"}}
-	if len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
-		t.Fatalf("got %v, want %v", got, want)
-	}
-	if p.Name() != "gcp" {
-		t.Errorf("Name() = %q", p.Name())
-	}
+func TestContract(t *testing.T) {
+	providertest.Run(t, func(t *testing.T, services []provider.Service) provider.Provider {
+		return newProvider(t, &stubServer{services: services})
+	})
 }
 
-func TestGetService(t *testing.T) {
-	p := newProvider(t, &stubServer{services: map[string]string{"hello": "https://hello"}})
-	tests := []struct {
-		name    string
-		query   string
-		want    string
-		wantErr error
-	}{
-		{"found", "hello", "https://hello", nil},
-		{"absent", "missing", "", provider.ErrNotFound},
-		{"invalid grammar", "Bad_Name", "", provider.ErrNotFound},
-		{"too long", "a123456789012345678901234567890123456789012345678", "", provider.ErrNotFound},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			s, err := p.GetService(context.Background(), tc.query)
-			if !errors.Is(err, tc.wantErr) {
-				t.Fatalf("err = %v, want %v", err, tc.wantErr)
-			}
-			if s.URL != tc.want {
-				t.Errorf("URL = %q, want %q", s.URL, tc.want)
-			}
-		})
+func TestName(t *testing.T) {
+	if got := newProvider(t, &stubServer{}).Name(); got != "gcp" {
+		t.Errorf("Name() = %q", got)
 	}
 }
 
