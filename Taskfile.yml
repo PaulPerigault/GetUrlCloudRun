@@ -153,10 +153,15 @@ tasks:
       - go run ./dev/demo -bin bin/{{.BINARY}}{{.EXE}}
 
   demo:docker:
-    desc: Offline demo of the container (internal network, read-only, no capability); fails unless it becomes healthy
+    desc: Offline demo of the container (internal network, read-only, no capability), every route called and checked
+    deps: [docker:build]
+    vars:
+      DOCKER_ARCH: {sh: "docker version --format '{{`{{.Server.Arch}}`}}'"}
     cmds:
-      - docker compose up --build --wait
-      - defer: docker compose down --remove-orphans
+      - CGO_ENABLED=0 GOOS=linux GOARCH={{.DOCKER_ARCH}} go build -o bin/demo-linux ./dev/demo
+      - defer: docker compose --profile check down --remove-orphans
+      - docker compose up --wait api
+      - docker compose run --rm --no-deps check
 
   security:
     desc: govulncheck on code and dependencies, gitleaks on the tree and the Git history

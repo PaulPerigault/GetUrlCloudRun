@@ -66,7 +66,7 @@ GET /api/v1/services/Bad_Name    -> 400 {"error":"invalid service name"}
 demo: ok
 ```
 
-To keep a server running: `task dev` (fake provider, `http://localhost:8080`). To run the container offline: `task demo:docker`.
+To keep a server running: `task dev` (fake provider, `http://localhost:8080`). `task demo:docker` makes the same calls to the container, from a second container on a network without Internet access.
 
 Against a real project, with Application Default Credentials (`gcloud auth application-default login`):
 

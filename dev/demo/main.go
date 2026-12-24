@@ -3,6 +3,8 @@
 // beyond the loopback interface.
 //
 //	go run ./dev/demo -bin bin/geturlcloudrun
+//
+// With -url it checks a server that already runs, the container for example.
 package main
 
 import (
@@ -35,9 +37,15 @@ var steps = []step{
 
 func main() {
 	bin := flag.String("bin", "bin/geturlcloudrun", "binary to run")
+	base := flag.String("url", "", "base URL of a running server, instead of -bin")
 	flag.Parse()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-	err := run(ctx, *bin, os.Stdout)
+	var err error
+	if *base != "" {
+		err = check(ctx, *base, os.Stdout)
+	} else {
+		err = run(ctx, *bin, os.Stdout)
+	}
 	cancel()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "demo:", err)
@@ -58,7 +66,11 @@ func run(ctx context.Context, bin string, out io.Writer) error {
 	}
 	defer func() { _ = cmd.Process.Kill(); _ = cmd.Wait() }()
 
-	base := "http://127.0.0.1:" + port
+	return check(ctx, "http://127.0.0.1:"+port, out)
+}
+
+// check waits for the server at base, then compares every answer.
+func check(ctx context.Context, base string, out io.Writer) error {
 	if err := waitHealthy(ctx, base+"/health"); err != nil {
 		return err
 	}

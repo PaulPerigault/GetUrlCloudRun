@@ -1,7 +1,6 @@
 # Offline demo of the container with the fake provider: no GCP account and no
 # external network (the network is internal, nothing is published to the host).
-#   docker compose up --build --wait     fails unless the container becomes healthy
-#   docker compose down
+#   task demo:docker     fails unless the container is healthy and every route answers as expected
 # The healthcheck is the binary itself (`healthcheck`): the image has no shell.
 name: geturlcloudrun
 
@@ -17,6 +16,20 @@ services:
       interval: 2s
       timeout: 3s
       retries: 10
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [internal]
+
+  # Calls every route from a second container: the network has no way out. The
+  # image has no shell, so the demo program is mounted.
+  check:
+    profiles: [check]
+    image: geturlcloudrun:local
+    entrypoint: ["/demo", "-url", "http://api:8080"]
+    command: []
+    volumes: ["./bin/demo-linux:/demo:ro"]
+    depends_on: {api: {condition: service_healthy}}
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
