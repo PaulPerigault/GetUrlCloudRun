@@ -35,3 +35,19 @@ func TestValidName(t *testing.T) {
 		})
 	}
 }
+
+func TestWithDefaultSize(t *testing.T) {
+	tests := []struct {
+		name       string
+		page, want provider.Page
+	}{
+		{"zero page stays the whole list", provider.Page{}, provider.Page{}},
+		{"token alone gets the largest size", provider.Page{Token: "t"}, provider.Page{Size: provider.MaxPageSize, Token: "t"}},
+		{"size is kept", provider.Page{Size: 3, Token: "t"}, provider.Page{Size: 3, Token: "t"}},
+	}
+	for _, tc := range tests {
+		if got := tc.page.WithDefaultSize(); got != tc.want {
+			t.Errorf("%s: got %+v, want %+v", tc.name, got, tc.want)
+		}
+	}
+}

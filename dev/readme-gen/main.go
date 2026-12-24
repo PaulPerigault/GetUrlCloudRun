@@ -26,7 +26,7 @@ const (
 )
 
 // calls are replayed in order against the real router.
-var calls = []string{"/health", "/api/v1/services", "/api/v1/services/hello", "/api/v1/services/absent", "/api/v1/services/Bad_Name"}
+var calls = []string{"/health", "/api/v1/services", "/api/v1/services?page_size=2", "/api/v1/services/hello", "/api/v1/services/absent", "/api/v1/services/Bad_Name"}
 
 func main() {
 	check := flag.Bool("check", false, "fail if README.md is not up to date")
@@ -71,7 +71,7 @@ func render() (string, error) {
 	for _, path := range calls {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
-		fmt.Fprintf(&b, "$ curl -s -w ' [HTTP %%{http_code}]\\n' http://localhost:8080%s\n", path)
+		fmt.Fprintf(&b, "$ curl -s -w ' [HTTP %%{http_code}]\\n' 'http://localhost:8080%s'\n", path)
 		fmt.Fprintf(&b, "%s [HTTP %d]\n", strings.TrimSpace(rec.Body.String()), rec.Code)
 	}
 	b.WriteString("```")
