@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -46,6 +48,17 @@ func TestDemoFailsWhenTheBinaryIsMissing(t *testing.T) {
 	err := run(context.Background(), filepath.Join(t.TempDir(), "absent"), &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "start") {
 		t.Errorf("err = %v", err)
+	}
+}
+
+func TestCheckFailsOnAWrongAnswer(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"provider":"fake"}`))
+	}))
+	defer srv.Close()
+	err := check(t.Context(), srv.URL, &bytes.Buffer{})
+	if err == nil || !strings.Contains(err.Error(), "/api/v1/services") {
+		t.Errorf("err = %v, want the first wrong route", err)
 	}
 }
 
