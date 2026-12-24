@@ -7,8 +7,14 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
+)
+
+var (
+	errNotFound  = errors.New("not found")
+	errNoVersion = errors.New("the source answered without a version")
 )
 
 const (
@@ -44,13 +50,7 @@ func (s sources) latest(ctx context.Context, c *http.Client, p pin) (string, err
 		}
 		return "", fmt.Errorf("no stable release listed")
 	case kindModule:
-		var v struct {
-			Version string
-		}
-		if err := getJSON(ctx, c, s.Proxy+"/"+escapePath(p.Target)+"/@latest", &v); err != nil {
-			return "", err
-		}
-		return v.Version, nil
+		return s.latestModule(ctx, c, p.Target)
 	case kindGitHub:
 		var r struct {
 			Tag string `json:"tag_name"`
@@ -58,10 +58,46 @@ func (s sources) latest(ctx context.Context, c *http.Client, p pin) (string, err
 		if err := getJSON(ctx, c, s.GitHub+"/repos/"+p.Target+"/releases/latest", &r); err != nil {
 			return "", err
 		}
+		if r.Tag == "" {
+			return "", errNoVersion
+		}
 		return strings.TrimPrefix(r.Tag, "v"), nil
 	default:
 		return "", fmt.Errorf("unknown pin kind %q", p.Kind)
 	}
+}
+
+// latestModule asks the module proxy, then follows the major versions: v2 and
+// later live at another module path, which @latest of the pinned path ignores.
+func (s sources) latestModule(ctx context.Context, c *http.Client, mod string) (string, error) {
+	latest := ""
+	for {
+		var v struct {
+			Version string
+		}
+		err := getJSON(ctx, c, s.Proxy+"/"+escapePath(mod)+"/@latest", &v)
+		if latest != "" && errors.Is(err, errNotFound) {
+			return latest, nil
+		}
+		if err != nil {
+			return "", err
+		}
+		if v.Version == "" {
+			return "", errNoVersion
+		}
+		latest, mod = v.Version, nextMajor(mod)
+	}
+}
+
+// nextMajor is the module path of the next major version: a becomes a/v2,
+// a/v2 becomes a/v3.
+func nextMajor(mod string) string {
+	if i := strings.LastIndex(mod, "/v"); i >= 0 {
+		if n, err := strconv.Atoi(mod[i+2:]); err == nil && n >= 2 {
+			return fmt.Sprintf("%s/v%d", mod[:i], n+1)
+		}
+	}
+	return mod + "/v2"
 }
 
 // getJSON decodes the JSON body of a GET. The body is bounded, and a
@@ -80,6 +116,9 @@ func getJSON(ctx context.Context, c *http.Client, url string, v any) error {
 		return fmt.Errorf("get %s: %w", url, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone {
+		return fmt.Errorf("%w: status %d from %s", errNotFound, resp.StatusCode, url)
+	}
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("status %d from %s", resp.StatusCode, url)
 	}

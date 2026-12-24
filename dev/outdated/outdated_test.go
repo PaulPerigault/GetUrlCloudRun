@@ -406,6 +406,38 @@ func TestRunLimitsConcurrency(t *testing.T) {
 	}
 }
 
+func TestRunSeesTheNextMajor(t *testing.T) {
+	dir, f := startRun(t)
+	f.setModule(escapePath(gofumptMod)+"/v2", "v2.0.1")
+	f.setModule(escapePath(gofumptMod)+"/v3", "v3.4.0")
+	out, err := doRun(t, dir, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantRow(t, rowsOf(t, out), gofumptMod, []string{gofumptMod, "v1.0.0", "v3.4.0", "proxy.golang.org", "outdated"})
+}
+
+func TestRunRefusesAnEmptyAnswer(t *testing.T) {
+	dir, f := startRun(t)
+	f.setModule(escapePath(gofumptMod), "")
+	out, err := doRun(t, dir, f)
+	if err == nil || !strings.Contains(err.Error(), gofumptMod) {
+		t.Fatalf("error = %v, want one naming %s", err, gofumptMod)
+	}
+	wantRow(t, rowsOf(t, out), gofumptMod, []string{gofumptMod, "v1.0.0", "-", "proxy.golang.org", "unknown"})
+}
+
+func TestNextMajor(t *testing.T) {
+	for in, want := range map[string]string{
+		"example.com/a": "example.com/a/v2", "example.com/a/v2": "example.com/a/v3",
+		"example.com/a/v10": "example.com/a/v11", "example.com/a/vuln": "example.com/a/vuln/v2",
+	} {
+		if got := nextMajor(in); got != want {
+			t.Errorf("nextMajor(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestEscapePath(t *testing.T) {
 	cases := []struct {
 		in, want string
