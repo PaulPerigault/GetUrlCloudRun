@@ -42,7 +42,7 @@ flowchart LR
     tofu[infra/ OpenTofu] -.->|deploys by hand| svc
 ```
 
-`internal/provider/gcp` is the only package that imports a Google library; `depguard` enforces the direction of every import (see [AGENTS.md](AGENTS.md)).
+`internal/provider/gcp` is the only package that imports a Google library; `depguard` enforces the direction of every import (see `.golangci.yml`).
 
 ## Quick Start
 

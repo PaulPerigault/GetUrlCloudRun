@@ -1,5 +1,5 @@
 # golangci-lint v2 — https://golangci-lint.run/usage/configuration/
-# Limits mirror AGENTS.md: function <= 40 lines, gocyclo <= 15, <= 4 parameters,
+# The limits are defined here: function <= 40 lines, gocyclo <= 15, <= 4 parameters,
 # nesting <= 3, and the package dependency direction (depguard).
 version: "2"
 
@@ -56,7 +56,7 @@ linters:
         - G115 # integer conversions are bounded by the surrounding checks
     depguard:
       rules:
-        # Dependency direction, see the table in AGENTS.md. Tests are not restricted.
+        # Dependency direction. Tests are not restricted.
         stdlib-only-http:
           list-mode: lax
           files: ["!**/*_test.go"]
