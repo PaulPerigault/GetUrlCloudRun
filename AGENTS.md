@@ -14,6 +14,7 @@ configuration that deploys it. A deterministic fake provider lets the binary, th
   `dev/covercheck` and `ci.yml`. Never raise a limit or weaken a rule, a test or a check to get a green build: fix the cause.
 - The README sample output is generated: `task docs:readme`, then `task check:docs`.
 - Tools are pinned in `tools/go.mod`. Nothing is downloaded without a checksum.
+- `task tools:outdated` lists the pinned tools behind their latest release; it is read only, needs the network and is not part of `verify`.
 
 ## Code
 
