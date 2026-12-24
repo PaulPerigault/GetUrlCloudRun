@@ -121,6 +121,7 @@ Environment variables, validated at start-up (every problem is reported at once)
 | `ALLOWED_ORIGINS` | empty | Exact CORS origins, comma separated. Empty refuses CORS; `*` is rejected |
 | `REQUEST_TIMEOUT` | `5s` | Deadline of each request, at most `1m` |
 | `SHUTDOWN_TIMEOUT` | `10s` | Drain time on SIGINT or SIGTERM |
+| `CACHE_TTL` | `0s` | How long a page of the list is served from memory, at most `5m`. `0s` disables the cache. A new service shows up after this time at the latest. Each instance has its own cache |
 | `RATE_LIMIT_RPS`, `RATE_LIMIT_BURST` | `20`, `40` | Global token bucket |
 | `LOG_LEVEL`, `LOG_FORMAT` | `info`, `json` | `slog` output on stdout |
 
@@ -168,7 +169,7 @@ See the [milestones](https://github.com/PaulPerigault/GetUrlCloudRun/milestones)
 - Lists one project and one region. It does not cover several projects or regions in one call.
 - Read-only: it never creates, changes or deletes a Cloud Run service.
 - The rate limit is global, not per client (Cloud Run hides the client address behind its front end); one noisy caller can use the whole budget.
-- No cache: each list is one call to the Cloud Run Admin API, and the API has its own quotas.
+- The list cache is off by default: each list is then one call to the Cloud Run Admin API, which has its own quotas. When `CACHE_TTL` is set, each instance keeps at most 64 pages, and an answer can be that old.
 - Behaviour against the real Cloud Run Admin API is covered by an in-process gRPC server that speaks the same protocol, not by a call to Google. The first real run is the owner's.
 - The infrastructure code is validated and tested with a mocked provider. It has not been planned or applied against a real project.
 - CodeQL and OpenSSF Scorecard need GitHub Advanced Security, which is free on public repositories. The required `ci` check treats a skipped job as passed.

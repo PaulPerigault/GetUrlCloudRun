@@ -95,6 +95,28 @@ linters:
               desc: only provider/gcp talks to Google
             - pkg: google.golang.org
               desc: only provider/gcp talks to Google
+        cache:
+          list-mode: lax
+          files: ["**/internal/provider/cache/**", "!**/*_test.go"]
+          deny:
+            - pkg: github.com/PaulPerigault/GetUrlCloudRun/internal/api
+              desc: the cache only wraps a provider
+            - pkg: github.com/PaulPerigault/GetUrlCloudRun/internal/httpmw
+              desc: the cache only wraps a provider
+            - pkg: github.com/PaulPerigault/GetUrlCloudRun/internal/config
+              desc: the cache only wraps a provider
+            - pkg: github.com/PaulPerigault/GetUrlCloudRun/internal/app
+              desc: the cache only wraps a provider
+            - pkg: github.com/PaulPerigault/GetUrlCloudRun/internal/provider/gcp
+              desc: the implementations are independent bricks
+            - pkg: github.com/PaulPerigault/GetUrlCloudRun/internal/provider/fake
+              desc: the implementations are independent bricks
+            - pkg: google.golang.org
+              desc: only provider/gcp talks to Google
+            - pkg: cloud.google.com
+              desc: only provider/gcp talks to Google
+            - pkg: net/http
+              desc: the cache needs no network
         fake:
           list-mode: lax
           files: ["**/internal/provider/fake/**", "!**/*_test.go"]

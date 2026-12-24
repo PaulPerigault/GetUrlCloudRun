@@ -71,6 +71,16 @@ func (p *parser) duration(key string, def time.Duration) time.Duration {
 	return d
 }
 
+// durationIn parses a duration from 0 to longest.
+func (p *parser) durationIn(key string, def, longest time.Duration) time.Duration {
+	d, err := time.ParseDuration(p.str(key, def.String()))
+	if err != nil || d < 0 || d > longest {
+		p.errs = append(p.errs, fmt.Errorf("%s %q must be a duration from 0s to %s", key, p.str(key, ""), longest))
+		return def
+	}
+	return d
+}
+
 // origins parses a comma-separated list of exact origins (scheme://host[:port]).
 // The wildcard is refused on purpose: CORS is deny-by-default.
 func (p *parser) origins(key string) []string {

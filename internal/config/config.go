@@ -29,7 +29,8 @@ type Config struct {
 	AllowedOrigins  []string
 	RequestTimeout  time.Duration
 	ShutdownTimeout time.Duration
-	RateLimit       float64 // requests per second, global
+	CacheTTL        time.Duration // 0 disables the list cache
+	RateLimit       float64       // requests per second, global
 	RateBurst       int
 	LogLevel        string
 	LogFormat       string
@@ -48,6 +49,7 @@ func Load(getenv func(string) string) (Config, error) {
 		AllowedOrigins:  p.origins("ALLOWED_ORIGINS"),
 		RequestTimeout:  p.duration("REQUEST_TIMEOUT", 5*time.Second),
 		ShutdownTimeout: p.duration("SHUTDOWN_TIMEOUT", 10*time.Second),
+		CacheTTL:        p.durationIn("CACHE_TTL", 0, 5*time.Minute),
 		RateLimit:       p.float("RATE_LIMIT_RPS", 20),
 		RateBurst:       p.intIn("RATE_LIMIT_BURST", 40, 1, 100000),
 		LogLevel:        p.oneOf("LOG_LEVEL", "info", "debug", "info", "warn", "error"),
