@@ -1,0 +1,383 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "GetUrlCloudRun",
+    "version": "v1",
+    "description": "Read-only HTTP API that lists the URLs of the Cloud Run services of one project and region. Cloud Run checks the identity token before the application (docs/adr/0003-authentication-delegated-to-cloud-run.md)."
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "operationId": "getHealth",
+        "summary": "Liveness of the service",
+        "description": "Answers 200 as soon as the process serves. The provider field names the active provider.",
+        "responses": {
+          "200": {
+            "description": "The service is up.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Answer to any method other than GET and HEAD on this path. The Allow header lists GET.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The detail is only in the server log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/services": {
+      "get": {
+        "operationId": "listServices",
+        "summary": "List the services, sorted by name",
+        "description": "Without a pagination parameter the answer is the plain array. With page_size or page_token the answer is the page envelope. OneOf describes both shapes.",
+        "parameters": [
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "description": "Number of services per page. Any value turns the answer into the page envelope.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          {
+            "name": "page_token",
+            "in": "query",
+            "required": false,
+            "description": "Opaque token returned as next_page_token by an earlier page.",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page, or the whole list without a pagination parameter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "array",
+                      "description": "The whole list, sorted by name.",
+                      "items": {
+                        "$ref": "#/components/schemas/Service"
+                      }
+                    },
+                    {
+                      "$ref": "#/components/schemas/ServicePage"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed or out-of-bounds page_size, or a page_token that is too long or rejected by the provider.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The provider answers not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Answer to any method other than GET and HEAD on this path. The Allow header lists GET.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The rate limit, shared by all callers, is reached. Retry after the delay of the Retry-After header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The detail is only in the server log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The provider call failed. The fixed message is upstream error, the detail is only in the server log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The request was cancelled while the provider call was running.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The provider call passed its deadline.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/services/{name}": {
+      "get": {
+        "operationId": "getService",
+        "summary": "URL of one service",
+        "description": "The name must match the Cloud Run service grammar, otherwise the answer is 400 before any provider call.",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "Name of the Cloud Run service.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The service exists.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceURL"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The name does not match the grammar.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No service with this name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Answer to any method other than GET and HEAD on this path. The Allow header lists GET.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The rate limit, shared by all callers, is reached. Retry after the delay of the Retry-After header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The detail is only in the server log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The provider call failed. The fixed message is upstream error, the detail is only in the server log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The request was cancelled while the provider call was running.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The provider call passed its deadline.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Service": {
+        "type": "object",
+        "description": "One Cloud Run service and its URL.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Name of the service."
+          },
+          "url": {
+            "type": "string",
+            "description": "URL assigned by Cloud Run."
+          }
+        },
+        "required": [
+          "name",
+          "url"
+        ],
+        "additionalProperties": false
+      },
+      "ServicePage": {
+        "type": "object",
+        "description": "One page of the list, returned when a pagination parameter is given.",
+        "properties": {
+          "services": {
+            "type": "array",
+            "description": "Services of this page, sorted by name.",
+            "items": {
+              "$ref": "#/components/schemas/Service"
+            }
+          },
+          "next_page_token": {
+            "type": "string",
+            "description": "Opaque token of the next page. Absent on the last page."
+          }
+        },
+        "required": [
+          "services"
+        ],
+        "additionalProperties": false
+      },
+      "ServiceURL": {
+        "type": "object",
+        "description": "The URL of one service.",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "URL assigned by Cloud Run."
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "additionalProperties": false
+      },
+      "Health": {
+        "type": "object",
+        "description": "Liveness answer.",
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "Always ok."
+          },
+          "provider": {
+            "type": "string",
+            "description": "Name of the active provider."
+          }
+        },
+        "required": [
+          "status",
+          "provider"
+        ],
+        "additionalProperties": false
+      },
+      "Error": {
+        "type": "object",
+        "description": "Fixed error answer. The detail stays in the server log.",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Fixed, generic message."
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "additionalProperties": false
+      }
+    }
+  }
+}
