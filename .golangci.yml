@@ -1,5 +1,5 @@
 # golangci-lint v2 — https://golangci-lint.run/usage/configuration/
-# Limits mirror AGENTS.md: function <= 40 lines, gocyclo <= 15, <= 4 parameters,
+# The limits are defined here: function <= 40 lines, gocyclo <= 15, <= 4 parameters,
 # nesting <= 3, and the package dependency direction (depguard).
 version: "2"
 

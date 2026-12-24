@@ -18,7 +18,8 @@ configuration that deploys it. A deterministic fake provider lets the binary, th
 ## Code
 
 - Only `internal/provider/gcp` imports Google libraries. `internal/config` and `internal/provider` are leaves.
-- Dependencies are injected (environment, clock, provider, writers), no global state, pure Go (`CGO_ENABLED=0`).
+- Dependencies are injected (environment, clock, provider, writers), no global state, pure Go (`CGO_ENABLED=0`). No `panic` or `log.Fatal`
+  outside the entry point.
 - Every input is bounded (header size, timeouts, rate, name grammar) and every provider call has a deadline.
 - Errors are logged in full on the server and reduced to a fixed message for the client.
 - Tests use `httptest`, the fake provider and an in-process gRPC server, never the public network. A test closes every file it
@@ -44,7 +45,7 @@ Write "undocumented motivation" rather than an invention. No employer, client, p
 
 - Issue, branch `<type>/<n>-<slug>`, pull request with `Closes #n`, green `ci`, squash merge. Never push to `main`.
 - Conventional Commits, lower-case subject of at most 72 characters, no tool signature.
-- Repository settings, visibility, tags and releases are the owner's.
+- Repository settings, visibility, tags and releases are the owner's. Never merge a release pull request.
 
 ## Guardrails
 
