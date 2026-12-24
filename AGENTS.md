@@ -18,6 +18,7 @@ MIT. Owner: Paul Perigault (paulperigault.fr).
 | `internal/httpmw` | recover, access log, CORS allow-list, rate limit, deadline, JSON errors | standard library only |
 | `internal/config` | environment variables, validation | standard library only (leaf) |
 | `internal/provider` | the contract: `Provider`, `Service`, `ErrNotFound`, `ValidName` | standard library only (leaf) |
+| `internal/provider/providertest` | the contract test suite, run by both providers | `internal/provider` |
 | `internal/provider/fake` | deterministic fixtures (`services.json`) | `internal/provider` |
 | `internal/provider/gcp` | Cloud Run Admin API v2 through Application Default Credentials | `internal/provider`, Google libraries |
 | `internal/version` | build metadata set by `-ldflags` | standard library only |

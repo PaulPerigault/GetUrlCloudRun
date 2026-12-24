@@ -3,6 +3,7 @@ package providertest
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/PaulPerigault/GetUrlCloudRun/internal/provider"
@@ -27,6 +28,32 @@ func TestRun(t *testing.T) {
 	Run(t, func(_ *testing.T, services []provider.Service) provider.Provider {
 		return fake.NewFrom(services)
 	})
+}
+
+// canceledOnly reports a cancelled context and misses an expired one.
+type canceledOnly struct{ broken }
+
+func (canceledOnly) ListServices(ctx context.Context) ([]provider.Service, error) {
+	return nil, onlyCanceled(ctx)
+}
+
+func (canceledOnly) GetService(ctx context.Context, _ string) (provider.Service, error) {
+	return provider.Service{}, onlyCanceled(ctx)
+}
+
+func onlyCanceled(ctx context.Context) error {
+	if errors.Is(ctx.Err(), context.Canceled) {
+		return ctx.Err()
+	}
+	return errors.New("boom")
+}
+
+func TestDeadlineCasesRejectACanceledOnlyProvider(t *testing.T) {
+	for _, c := range cases {
+		if strings.HasSuffix(c.name, "expired deadline") && c.check(canceledOnly{}) == nil {
+			t.Errorf("%q accepted a provider that misses deadlines", c.name)
+		}
+	}
 }
 
 func TestCasesRejectABrokenProvider(t *testing.T) {

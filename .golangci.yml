@@ -79,6 +79,14 @@ linters:
           list-mode: lax
           files: ["**/internal/provider/providertest/**", "!**/*_test.go"]
           deny:
+            - pkg: github.com/PaulPerigault/GetUrlCloudRun/internal/api
+              desc: the suite knows the contract only
+            - pkg: github.com/PaulPerigault/GetUrlCloudRun/internal/app
+              desc: the suite knows the contract only
+            - pkg: github.com/PaulPerigault/GetUrlCloudRun/internal/config
+              desc: the suite knows the contract only
+            - pkg: github.com/PaulPerigault/GetUrlCloudRun/internal/httpmw
+              desc: the suite knows the contract only
             - pkg: github.com/PaulPerigault/GetUrlCloudRun/internal/provider/fake
               desc: the suite knows the contract, not the implementations
             - pkg: github.com/PaulPerigault/GetUrlCloudRun/internal/provider/gcp

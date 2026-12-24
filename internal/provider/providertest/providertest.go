@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/PaulPerigault/GetUrlCloudRun/internal/provider"
 )
@@ -30,8 +31,10 @@ var cases = []contractCase{
 	{"get of a malformed name is ErrNotFound", notFound("Bad_Name")},
 	{"get of a path is ErrNotFound", notFound("a/b")},
 	{"get of a too long name is ErrNotFound", notFound("a" + strings.Repeat("b", 49))},
-	{"list honours a cancelled context", listCancelled},
-	{"get honours a cancelled context", getCancelled},
+	{"list honours a cancelled context", listDone(cancelled, context.Canceled)},
+	{"get honours a cancelled context", getDone(cancelled, context.Canceled)},
+	{"list honours an expired deadline", listDone(expired, context.DeadlineExceeded)},
+	{"get honours an expired deadline", getDone(expired, context.DeadlineExceeded)},
 }
 
 // Run runs every contract case as a subtest, each on a new provider.
@@ -91,22 +94,37 @@ func notFound(name string) func(provider.Provider) error {
 	}
 }
 
-func listCancelled(p provider.Provider) error {
-	if _, err := p.ListServices(cancelled()); !errors.Is(err, context.Canceled) {
-		return fmt.Errorf("ListServices error = %s, want context.Canceled", fmt.Sprint(err))
+// doneContext returns a context that is over before the call.
+type doneContext func() (context.Context, context.CancelFunc)
+
+func listDone(done doneContext, want error) func(provider.Provider) error {
+	return func(p provider.Provider) error {
+		ctx, cancel := done()
+		defer cancel()
+		if _, err := p.ListServices(ctx); !errors.Is(err, want) {
+			return fmt.Errorf("ListServices error = %s, want %w", fmt.Sprint(err), want)
+		}
+		return nil
 	}
-	return nil
 }
 
-func getCancelled(p provider.Provider) error {
-	if _, err := p.GetService(cancelled(), "alpha"); !errors.Is(err, context.Canceled) {
-		return fmt.Errorf("GetService error = %s, want context.Canceled", fmt.Sprint(err))
+func getDone(done doneContext, want error) func(provider.Provider) error {
+	return func(p provider.Provider) error {
+		ctx, cancel := done()
+		defer cancel()
+		if _, err := p.GetService(ctx, "alpha"); !errors.Is(err, want) {
+			return fmt.Errorf("GetService error = %s, want %w", fmt.Sprint(err), want)
+		}
+		return nil
 	}
-	return nil
 }
 
-func cancelled() context.Context {
+func cancelled() (context.Context, context.CancelFunc) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	return ctx
+	return ctx, cancel
+}
+
+func expired() (context.Context, context.CancelFunc) {
+	return context.WithDeadline(context.Background(), time.Unix(0, 0))
 }

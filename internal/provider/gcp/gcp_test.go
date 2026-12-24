@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"strings"
 	"testing"
 
 	"cloud.google.com/go/run/apiv2/runpb"
@@ -46,8 +47,13 @@ func (s *stubServer) GetService(_ context.Context, req *runpb.GetServiceRequest)
 	if s.failGet {
 		return nil, status.Error(codes.Unavailable, "down")
 	}
+	// A bad name is not NotFound here, so only the client's own check gives ErrNotFound.
+	name, ok := strings.CutPrefix(req.GetName(), parent+"/services/")
+	if !ok || !provider.ValidName(name) {
+		return nil, status.Error(codes.InvalidArgument, "bad name "+req.GetName())
+	}
 	for _, svc := range s.services {
-		if req.GetName() == parent+"/services/"+svc.Name {
+		if name == svc.Name {
 			return &runpb.Service{Name: req.GetName(), Uri: svc.URL}, nil
 		}
 	}
