@@ -1,0 +1,9 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ServiceList",
+  "type": "array",
+  "description": "The whole list, sorted by name.",
+  "items": {
+    "$ref": "service.json"
+  }
+}

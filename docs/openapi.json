@@ -17,7 +17,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Health"
+                  "$ref": "schemas/health.json"
                 }
               }
             }
@@ -27,7 +27,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "schemas/error.json"
                 }
               }
             }
@@ -37,7 +37,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "schemas/error.json"
                 }
               }
             }
@@ -81,14 +81,10 @@
                 "schema": {
                   "oneOf": [
                     {
-                      "type": "array",
-                      "description": "The whole list, sorted by name.",
-                      "items": {
-                        "$ref": "#/components/schemas/Service"
-                      }
+                      "$ref": "schemas/service-list.json"
                     },
                     {
-                      "$ref": "#/components/schemas/ServicePage"
+                      "$ref": "schemas/service-page.json"
                     }
                   ]
                 }
@@ -100,7 +96,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "schemas/error.json"
                 }
               }
             }
@@ -110,7 +106,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "schemas/error.json"
                 }
               }
             }
@@ -120,7 +116,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "schemas/error.json"
                 }
               }
             }
@@ -130,7 +126,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "schemas/error.json"
                 }
               }
             }
@@ -140,7 +136,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "schemas/error.json"
                 }
               }
             }
@@ -150,7 +146,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "schemas/error.json"
                 }
               }
             }
@@ -160,7 +156,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "schemas/error.json"
                 }
               }
             }
@@ -170,7 +166,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "schemas/error.json"
                 }
               }
             }
@@ -200,7 +196,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ServiceURL"
+                  "$ref": "schemas/service-url.json"
                 }
               }
             }
@@ -210,7 +206,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "schemas/error.json"
                 }
               }
             }
@@ -220,7 +216,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "schemas/error.json"
                 }
               }
             }
@@ -230,7 +226,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "schemas/error.json"
                 }
               }
             }
@@ -240,7 +236,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "schemas/error.json"
                 }
               }
             }
@@ -250,7 +246,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "schemas/error.json"
                 }
               }
             }
@@ -260,7 +256,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "schemas/error.json"
                 }
               }
             }
@@ -270,7 +266,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "schemas/error.json"
                 }
               }
             }
@@ -280,103 +276,12 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "schemas/error.json"
                 }
               }
             }
           }
         }
-      }
-    }
-  },
-  "components": {
-    "schemas": {
-      "Service": {
-        "type": "object",
-        "description": "One Cloud Run service and its URL.",
-        "properties": {
-          "name": {
-            "type": "string",
-            "description": "Name of the service."
-          },
-          "url": {
-            "type": "string",
-            "description": "URL assigned by Cloud Run."
-          }
-        },
-        "required": [
-          "name",
-          "url"
-        ],
-        "additionalProperties": false
-      },
-      "ServicePage": {
-        "type": "object",
-        "description": "One page of the list, returned when a pagination parameter is given.",
-        "properties": {
-          "services": {
-            "type": "array",
-            "description": "Services of this page, sorted by name.",
-            "items": {
-              "$ref": "#/components/schemas/Service"
-            }
-          },
-          "next_page_token": {
-            "type": "string",
-            "description": "Opaque token of the next page. Absent on the last page."
-          }
-        },
-        "required": [
-          "services"
-        ],
-        "additionalProperties": false
-      },
-      "ServiceURL": {
-        "type": "object",
-        "description": "The URL of one service.",
-        "properties": {
-          "url": {
-            "type": "string",
-            "description": "URL assigned by Cloud Run."
-          }
-        },
-        "required": [
-          "url"
-        ],
-        "additionalProperties": false
-      },
-      "Health": {
-        "type": "object",
-        "description": "Liveness answer.",
-        "properties": {
-          "status": {
-            "type": "string",
-            "description": "Always ok."
-          },
-          "provider": {
-            "type": "string",
-            "description": "Name of the active provider."
-          }
-        },
-        "required": [
-          "status",
-          "provider"
-        ],
-        "additionalProperties": false
-      },
-      "Error": {
-        "type": "object",
-        "description": "Fixed error answer. The detail stays in the server log.",
-        "properties": {
-          "error": {
-            "type": "string",
-            "description": "Fixed, generic message."
-          }
-        },
-        "required": [
-          "error"
-        ],
-        "additionalProperties": false
       }
     }
   }

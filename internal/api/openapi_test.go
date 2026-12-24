@@ -21,17 +21,20 @@ import (
 	"github.com/PaulPerigault/GetUrlCloudRun/internal/provider"
 )
 
-// spec is the parsed docs/openapi.json with the small schema validator the
-// checks need. The validator supports exactly the keywords the description
-// uses and fails on any other keyword.
-type spec struct{ root map[string]any }
+// spec is the parsed docs/openapi.json, the schemas of docs/schemas by file
+// name, and the small validator the checks need. The validator supports exactly
+// the keywords the description uses and fails on any other keyword.
+type spec struct {
+	root    map[string]any
+	schemas map[string]map[string]any
+}
 
 // schemaKeyword reports whether k belongs to the fixed list of schema
 // keywords the description uses and the validator understands.
 func schemaKeyword(k string) bool {
 	switch k {
-	case "$ref", "type", "properties", "required", "additionalProperties",
-		"items", "oneOf", "minimum", "maximum", "maxLength", "description":
+	case "$ref", "type", "properties", "required", "items", "oneOf",
+		"minimum", "maximum", "maxLength", "description", "title", "$schema", "deprecated":
 		return true
 	}
 	return false
@@ -39,18 +42,32 @@ func schemaKeyword(k string) bool {
 
 func loadSpec(t *testing.T) spec {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join("..", "..", "docs", "openapi.json"))
+	docs := filepath.Join("..", "..", "docs")
+	sp := spec{root: readJSON(t, filepath.Join(docs, "openapi.json")), schemas: map[string]map[string]any{}}
+	if sp.root["openapi"] != "3.1.0" || keys(sp.root["paths"]) == nil {
+		t.Fatalf("want an OpenAPI 3.1 document with paths, got %v", sp.root["openapi"])
+	}
+	files, err := filepath.Glob(filepath.Join(docs, "schemas", "*.json"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no schema in docs/schemas: %v", err)
+	}
+	for _, f := range files {
+		sp.schemas[filepath.Base(f)] = readJSON(t, f)
+	}
+	return sp
+}
+
+func readJSON(t *testing.T, file string) map[string]any {
+	t.Helper()
+	b, err := os.ReadFile(file) //nolint:gosec // a file of this repository
 	if err != nil {
-		t.Fatalf("read docs/openapi.json: %v", err)
+		t.Fatal(err)
 	}
-	var root map[string]any
-	if err := json.Unmarshal(b, &root); err != nil {
-		t.Fatalf("parse docs/openapi.json: %v", err)
+	var v map[string]any
+	if err := json.Unmarshal(b, &v); err != nil {
+		t.Fatalf("parse %s: %v", file, err)
 	}
-	if root["openapi"] != "3.1.0" || keys(root["paths"]) == nil {
-		t.Fatalf("want an OpenAPI 3.1 document with paths, got %v", root["openapi"])
-	}
-	return spec{root: root}
+	return v
 }
 
 // keys returns v as a JSON object, or nil when it is not one. Reading and
@@ -240,12 +257,10 @@ func knownKeywords(schema map[string]any) error {
 	return nil
 }
 
+// deref returns the schema file a reference names: "schemas/x.json" from the
+// description, "x.json" from another schema.
 func (sp spec) deref(ref string) map[string]any {
-	const prefix = "#/components/schemas/"
-	if !strings.HasPrefix(ref, prefix) {
-		return nil
-	}
-	return keys(keys(keys(sp.root["components"])["schemas"])[strings.TrimPrefix(ref, prefix)])
+	return sp.schemas[strings.TrimPrefix(ref, "schemas/")]
 }
 
 func (sp spec) checkType(schema map[string]any, v any) error {
@@ -292,9 +307,11 @@ func kind(v any) string {
 	return "unknown"
 }
 
-// checkObject applies properties, required and additionalProperties.
+// checkObject applies properties and required. A property the schema does not
+// name is an error here, while the published schemas stay open: v1 may gain
+// fields, and a client must ignore the ones it does not know.
 func (sp spec) checkObject(schema map[string]any, v any) error {
-	if schema["properties"] == nil && schema["required"] == nil && schema["additionalProperties"] == nil {
+	if schema["properties"] == nil && schema["required"] == nil {
 		return nil
 	}
 	obj, ok := v.(map[string]any)
@@ -304,10 +321,6 @@ func (sp spec) checkObject(schema map[string]any, v any) error {
 	if err := checkRequired(schema["required"], obj); err != nil {
 		return err
 	}
-	open, isBool := schema["additionalProperties"].(bool)
-	if schema["additionalProperties"] != nil && !isBool {
-		return errors.New("validator: additionalProperties must be true or false")
-	}
 	props := keys(schema["properties"])
 	if props == nil && schema["properties"] != nil {
 		return errors.New("validator: properties must be an object")
@@ -315,10 +328,7 @@ func (sp spec) checkObject(schema map[string]any, v any) error {
 	for name, val := range obj {
 		sub, documented := props[name]
 		if !documented {
-			if isBool && !open {
-				return fmt.Errorf("undocumented property %q", name)
-			}
-			continue
+			return fmt.Errorf("undocumented property %q", name)
 		}
 		if err := sp.validate(keys(sub), val); err != nil {
 			return fmt.Errorf("property %q: %w", name, err)
@@ -458,27 +468,39 @@ func TestOpenAPIDocumentedStatusesAreAllReplayed(t *testing.T) {
 
 // TestOpenAPIUsesOnlyCheckedKeywords walks every schema of the description,
 // including the parameter schemas no body check exercises, and fails on a
-// keyword the validator does not know.
+// keyword the validator does not know, a missing schema file or an unused one.
 func TestOpenAPIUsesOnlyCheckedKeywords(t *testing.T) {
 	sp := loadSpec(t)
-	schemas := allSchemas(sp.root)
+	schemas := sp.allSchemas()
 	if len(schemas) < 8 {
 		t.Fatalf("the walk found %d schemas, the description has clearly more", len(schemas))
 	}
+	used := map[string]bool{}
 	for _, s := range schemas {
 		if err := knownKeywords(s); err != nil {
 			t.Error(err)
+		}
+		if ref, ok := s["$ref"].(string); ok {
+			used[strings.TrimPrefix(ref, "schemas/")] = true
+			if sp.deref(ref) == nil {
+				t.Errorf("%s does not exist", ref)
+			}
+		}
+	}
+	for name := range sp.schemas {
+		if !used[name] {
+			t.Errorf("docs/schemas/%s is referenced by nothing", name)
 		}
 	}
 }
 
 // allSchemas collects the schema objects of the document, by position.
-func allSchemas(root map[string]any) []map[string]any {
+func (sp spec) allSchemas() []map[string]any {
 	var out []map[string]any
-	for _, s := range keys(keys(root["components"])["schemas"]) {
+	for _, s := range sp.schemas {
 		out = nestedSchemas(s, out)
 	}
-	for _, item := range keys(root["paths"]) {
+	for _, item := range keys(sp.root["paths"]) {
 		op := keys(keys(item)["get"])
 		for _, p := range list(op["parameters"]) {
 			out = nestedSchemas(keys(p)["schema"], out)

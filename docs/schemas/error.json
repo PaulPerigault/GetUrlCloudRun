@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Error",
+  "type": "object",
+  "description": "Fixed error answer. The detail stays in the server log.",
+  "properties": {
+    "error": {
+      "type": "string",
+      "description": "Fixed, generic message."
+    }
+  },
+  "required": [
+    "error"
+  ]
+}
