@@ -164,8 +164,9 @@ tasks:
       - docker compose run --rm --no-deps check
 
   security:
-    desc: govulncheck on code and dependencies, gitleaks on the tree and the Git history
+    desc: Exceptions of the image scan, govulncheck on code and dependencies, gitleaks on the tree and the Git history
     cmds:
+      - task: check:trivyignore
       - '{{.TOOL}} govulncheck ./...'
       - '{{.TOOL}} gitleaks dir . --redact --no-banner'
       - '{{.TOOL}} gitleaks git . --redact --no-banner'
@@ -195,8 +196,13 @@ tasks:
       - mkdir -p .tools
       - docker save {{.BINARY}}:local -o .tools/image.tar
       - >-
-        docker run --rm -v "{{.TASKFILE_DIR}}/.tools:/in" {{.TRIVY_IMAGE}}
-        image --input /in/image.tar --severity HIGH,CRITICAL --exit-code 1
+        docker run --rm -v "{{.TASKFILE_DIR}}/.tools:/in" -v "{{.TASKFILE_DIR}}/.trivyignore:/ignore/.trivyignore:ro" {{.TRIVY_IMAGE}}
+        image --input /in/image.tar --severity HIGH,CRITICAL --exit-code 1 --ignorefile /ignore/.trivyignore
+
+  check:trivyignore:
+    desc: Fail if an exception of the image scan has no reason, no link or no valid date (ADR 0007)
+    cmds:
+      - go run ./dev/trivyignore -file .trivyignore
 
   tools:outdated:
     desc: List the pinned tools behind their latest release (read only, needs the network)
