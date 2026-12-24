@@ -17,6 +17,13 @@ jobs:
       contents: write
       pull-requests: write
     steps:
+      # A later push can turn a minor update into a major: every run decides again.
+      - name: withdraw a previous auto-merge
+        if: github.event.pull_request.auto_merge != null
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: gh pr merge --disable-auto "$PR_URL"
       - name: read the update type
         id: meta
         uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
@@ -28,10 +35,16 @@ jobs:
           PR_URL: ${{ github.event.pull_request.html_url }}
           BRANCH: ${{ github.event.pull_request.head.ref }}
           UPDATE_TYPE: ${{ steps.meta.outputs.update-type }}
+          UPDATES: ${{ steps.meta.outputs.updated-dependencies-json }}
         run: |
           case "$BRANCH" in
             dependabot/terraform/*|dependabot/opentofu/*)
               echo "infrastructure provider: left for review"
+              exit 0 ;;
+          esac
+          case "$UPDATES" in
+            *'"updateType":""'*)
+              echo "one update has an unknown type: left for review"
               exit 0 ;;
           esac
           case "$UPDATE_TYPE" in
