@@ -54,7 +54,7 @@ e-mail in the commit metadata only.
 - **Possible hardening, needs the owner's agreement:** deny `tofu plan` for agents, and `gh pr create`,
   `gh issue create`, `gh pr merge`, since `encre-processus` suggests the last one (ADR 0006).
 - **`dependabot-automerge.yml` merges the infrastructure provider.** The playbook says never. Here the workflow
-  skips the label `pkg:infra`, which the `terraform` ecosystem entry sets.
+  refuses the `terraform` and `opentofu` branches, and accepts only the minor and patch types of `fetch-metadata`.
 - **`Taskfile.go.yml` `docker:scan` uses `aquasec/trivy:latest`.** Pin tag and digest (done here). The `ci.go.yml`
   `image` job uses `trivy-action`; here CI calls `task docker:scan` instead, so the local and CI scanner are the same.
 - **`tools/go.mod` copied from the reference repository does not build `lefthook` with Go 1.27**:
