@@ -172,7 +172,7 @@ See the [milestones](https://github.com/PaulPerigault/GetUrlCloudRun/milestones)
 - Behaviour against the real Cloud Run Admin API is covered by an in-process gRPC server that speaks the same protocol, not by a call to Google. The first real run is the owner's.
 - The infrastructure code is validated and tested with a mocked provider. It has not been planned or applied against a real project.
 - CodeQL and OpenSSF Scorecard need GitHub Advanced Security, which is free on public repositories. The required `ci` check treats a skipped job as passed.
-- The deployed service is private by default: callers need an identity token with the invoker role.
+- The deployed service is private by default: callers need an identity token with the invoker role. [docs/clients.md](docs/clients.md) shows how to get one from a shell, Go or Node.
 - Provenance: written in a company setting in 2024. The Git date of the single commit is the date of the clean-up, not of the work (see Context).
 
 ## Author
