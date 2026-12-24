@@ -1,7 +1,8 @@
 // Package httpmw holds the HTTP middlewares of the service (panic recovery,
-// access log, CORS, rate limit, request deadline) and the JSON error writer
-// they share. It knows nothing about Cloud Run: it depends on the standard
-// library only.
+// access log with trace correlation, CORS, rate limit, request deadline) and
+// the JSON error writer they share. It knows no Cloud Run API: the trace
+// correlation reads one request header, and the package depends on the
+// standard library only.
 package httpmw
 
 import (
