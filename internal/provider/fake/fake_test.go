@@ -2,11 +2,11 @@ package fake_test
 
 import (
 	"context"
-	"errors"
 	"testing"
 
 	"github.com/PaulPerigault/GetUrlCloudRun/internal/provider"
 	"github.com/PaulPerigault/GetUrlCloudRun/internal/provider/fake"
+	"github.com/PaulPerigault/GetUrlCloudRun/internal/provider/providertest"
 )
 
 func TestNewLoadsSortedFixtures(t *testing.T) {
@@ -31,29 +31,10 @@ func TestNewLoadsSortedFixtures(t *testing.T) {
 	}
 }
 
-func TestGetService(t *testing.T) {
-	p := fake.NewFrom([]provider.Service{{Name: "b", URL: "https://b"}, {Name: "a", URL: "https://a"}})
-	tests := []struct {
-		name    string
-		query   string
-		want    string
-		wantErr error
-	}{
-		{"found", "a", "https://a", nil},
-		{"missing", "zzz", "", provider.ErrNotFound},
-		{"empty", "", "", provider.ErrNotFound},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			s, err := p.GetService(context.Background(), tc.query)
-			if !errors.Is(err, tc.wantErr) {
-				t.Fatalf("err = %v, want %v", err, tc.wantErr)
-			}
-			if s.URL != tc.want {
-				t.Errorf("URL = %q, want %q", s.URL, tc.want)
-			}
-		})
-	}
+func TestContract(t *testing.T) {
+	providertest.Run(t, func(_ *testing.T, services []provider.Service) provider.Provider {
+		return fake.NewFrom(services)
+	})
 }
 
 func TestListReturnsCopy(t *testing.T) {
@@ -63,17 +44,5 @@ func TestListReturnsCopy(t *testing.T) {
 	second, _ := p.ListServices(context.Background())
 	if second[0].URL != "u" {
 		t.Error("caller mutation leaked into the provider")
-	}
-}
-
-func TestCancelledContext(t *testing.T) {
-	p := fake.NewFrom(nil)
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	if _, err := p.ListServices(ctx); !errors.Is(err, context.Canceled) {
-		t.Errorf("ListServices err = %v", err)
-	}
-	if _, err := p.GetService(ctx, "a"); !errors.Is(err, context.Canceled) {
-		t.Errorf("GetService err = %v", err)
 	}
 }

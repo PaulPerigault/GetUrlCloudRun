@@ -1,5 +1,5 @@
 # golangci-lint v2 — https://golangci-lint.run/usage/configuration/
-# Limits mirror AGENTS.md: function <= 40 lines, gocyclo <= 15, <= 4 parameters,
+# The limits are defined here: function <= 40 lines, gocyclo <= 15, <= 4 parameters,
 # nesting <= 3, and the package dependency direction (depguard).
 version: "2"
 
@@ -56,7 +56,7 @@ linters:
         - G115 # integer conversions are bounded by the surrounding checks
     depguard:
       rules:
-        # Dependency direction, see the table in AGENTS.md. Tests are not restricted.
+        # Dependency direction. Tests are not restricted.
         stdlib-only-http:
           list-mode: lax
           files: ["!**/*_test.go"]
@@ -74,6 +74,26 @@ linters:
             - pkg: net/http
               desc: the contract knows nothing about HTTP
             - pkg: cloud.google.com
+              desc: only provider/gcp talks to Google
+        providertest:
+          list-mode: lax
+          files: ["**/internal/provider/providertest/**", "!**/*_test.go"]
+          deny:
+            - pkg: github.com/PaulPerigault/GetUrlCloudRun/internal/api
+              desc: the suite knows the contract only
+            - pkg: github.com/PaulPerigault/GetUrlCloudRun/internal/app
+              desc: the suite knows the contract only
+            - pkg: github.com/PaulPerigault/GetUrlCloudRun/internal/config
+              desc: the suite knows the contract only
+            - pkg: github.com/PaulPerigault/GetUrlCloudRun/internal/httpmw
+              desc: the suite knows the contract only
+            - pkg: github.com/PaulPerigault/GetUrlCloudRun/internal/provider/fake
+              desc: the suite knows the contract, not the implementations
+            - pkg: github.com/PaulPerigault/GetUrlCloudRun/internal/provider/gcp
+              desc: the suite knows the contract, not the implementations
+            - pkg: cloud.google.com
+              desc: only provider/gcp talks to Google
+            - pkg: google.golang.org
               desc: only provider/gcp talks to Google
         fake:
           list-mode: lax

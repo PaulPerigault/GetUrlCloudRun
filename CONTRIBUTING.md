@@ -31,7 +31,7 @@ On Windows, Git for Windows provides the POSIX tools some targets use.
 
 - A test for each behaviour, table-driven, next to the code. The public network is never used in tests: the
   Google client is tested against an in-process gRPC server, everything else against the fake provider.
-- Limits from AGENTS.md hold: functions of 40 lines at most, `gocyclo` 15, 4 parameters, package direction
+- Limits hold: functions of 40 lines at most, `gocyclo` 15, 4 parameters, package direction
   enforced by `depguard`, 85 percent coverage per `internal/` package. Do not raise a limit to make a build pass.
 - Docs move with the code: `task check:docs` fails if a documented task, command or path is gone, and
   `task docs:readme` regenerates the sample output of the README.

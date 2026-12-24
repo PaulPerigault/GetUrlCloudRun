@@ -61,7 +61,7 @@ func (p *Provider) ListServices(ctx context.Context) ([]provider.Service, error)
 			break
 		}
 		if err != nil {
-			return nil, fmt.Errorf("gcp: list services: %w", err)
+			return nil, callError(ctx, "list services", err)
 		}
 		out = append(out, toService(s))
 	}
@@ -79,9 +79,18 @@ func (p *Provider) GetService(ctx context.Context, name string) (provider.Servic
 		return provider.Service{}, fmt.Errorf("%w: %s", provider.ErrNotFound, name)
 	}
 	if err != nil {
-		return provider.Service{}, fmt.Errorf("gcp: get service: %w", err)
+		return provider.Service{}, callError(ctx, "get service", err)
 	}
 	return toService(s), nil
+}
+
+// callError wraps the error of an API call. gRPC reports a cancelled or expired
+// context as a status that errors.Is does not match, so ctx.Err() is wrapped too.
+func callError(ctx context.Context, op string, err error) error {
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return fmt.Errorf("gcp: %s: %w: %w", op, ctxErr, err)
+	}
+	return fmt.Errorf("gcp: %s: %w", op, err)
 }
 
 // toService keeps the short name: the last segment of the resource name.

@@ -25,8 +25,9 @@ client code runs without Google. A test asserts that the OpenTofu configuration 
 
 - `task demo`, `task dev`, the container demo and every handler test run offline and deterministically.
 - The handlers never see a Google type; `depguard` limits Google imports to `provider/gcp`.
-- The fake can drift from the real API. The in-process server and the shared `provider.ValidName` limit it; a
-  provider contract test shared by both implementations is a backlog item (v0.3.0).
+- The fake can drift from the real API. The in-process server, the shared `provider.ValidName` and one contract
+  suite run against both implementations (`internal/provider/providertest`) limit it. The suite does not call
+  Google.
 
 ## Alternatives rejected
 
