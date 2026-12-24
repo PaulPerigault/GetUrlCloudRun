@@ -3,7 +3,7 @@
   "info": {
     "title": "GetUrlCloudRun",
     "version": "v1",
-    "description": "Read-only HTTP API that lists the URLs of the Cloud Run services of one project and region. Cloud Run checks the identity token before the application (docs/adr/0003-authentication-delegated-to-cloud-run.md). Two more statuses can answer any path with the Error body: 429 when the rate limit is reached and 500 after an internal error."
+    "description": "Read-only HTTP API that lists the URLs of the Cloud Run services of one project and region. Cloud Run checks the identity token before the application (docs/adr/0003-authentication-delegated-to-cloud-run.md)."
   },
   "paths": {
     "/health": {
@@ -23,7 +23,17 @@
             }
           },
           "405": {
-            "description": "Answer to any method other than GET on this path. The Allow header lists GET.",
+            "description": "Answer to any method other than GET and HEAD on this path. The Allow header lists GET.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The detail is only in the server log.",
             "content": {
               "application/json": {
                 "schema": {
@@ -106,7 +116,27 @@
             }
           },
           "405": {
-            "description": "Answer to any method other than GET on this path. The Allow header lists GET.",
+            "description": "Answer to any method other than GET and HEAD on this path. The Allow header lists GET.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The rate limit, shared by all callers, is reached. Retry after the delay of the Retry-After header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The detail is only in the server log.",
             "content": {
               "application/json": {
                 "schema": {
@@ -196,7 +226,27 @@
             }
           },
           "405": {
-            "description": "Answer to any method other than GET on this path. The Allow header lists GET.",
+            "description": "Answer to any method other than GET and HEAD on this path. The Allow header lists GET.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The rate limit, shared by all callers, is reached. Retry after the delay of the Retry-After header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The detail is only in the server log.",
             "content": {
               "application/json": {
                 "schema": {

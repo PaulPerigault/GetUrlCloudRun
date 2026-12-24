@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"mime"
 	"net/http/httptest"
 	"os"
@@ -13,7 +14,10 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/PaulPerigault/GetUrlCloudRun/internal/api"
+	"github.com/PaulPerigault/GetUrlCloudRun/internal/httpmw"
 	"github.com/PaulPerigault/GetUrlCloudRun/internal/provider"
 )
 
@@ -28,18 +32,6 @@ func schemaKeyword(k string) bool {
 	switch k {
 	case "$ref", "type", "properties", "required", "additionalProperties",
 		"items", "oneOf", "minimum", "maximum", "maxLength", "description":
-		return true
-	}
-	return false
-}
-
-// schemaMarker reports whether k is a keyword only schema objects use. The
-// markers exclude description and required, which also appear in response and
-// parameter objects and would make the walk see a schema where there is none.
-func schemaMarker(k string) bool {
-	switch k {
-	case "$ref", "type", "properties", "items", "oneOf",
-		"additionalProperties", "minimum", "maximum", "maxLength":
 		return true
 	}
 	return false
@@ -82,7 +74,7 @@ func (sp spec) op(path string) map[string]any {
 
 // replay is one request sent to the router with the status the description
 // documents for it. The recorded statuses are the ones the handlers and
-// httpmw really produce, read from internal/api/api.go.
+// httpmw really produce.
 type replay struct {
 	name    string
 	method  string
@@ -90,6 +82,34 @@ type replay struct {
 	docPath string // path key in the description
 	status  int    // documented status the router must answer
 	prov    func(t *testing.T) provider.Provider
+}
+
+// panicking makes every route panic: health reads the name, the others call
+// the provider.
+type panicking struct{ provider.Provider }
+
+func (panicking) Name() string { panic("test") }
+
+func panics(*testing.T) provider.Provider { return panicking{} }
+
+// limited is a path prefix that sends the replay through an empty bucket.
+const limited = "limited:"
+
+// answer sends the replay through the router and the middlewares that answer
+// by themselves.
+func (r replay) answer(t *testing.T) *httptest.ResponseRecorder {
+	t.Helper()
+	log := slog.New(slog.DiscardHandler)
+	path, empty := strings.CutPrefix(r.path, limited)
+	burst := 1
+	if empty {
+		burst = 0
+	}
+	h := httpmw.Chain(api.New(r.prov(t), log), httpmw.Recover(log),
+		httpmw.RateLimit(httpmw.NewLimiter(0, burst, time.Now), "/health"))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(r.method, path, nil))
+	return rec
 }
 
 func errProvider(err error) func(*testing.T) provider.Provider {
@@ -115,6 +135,12 @@ func replayTable() []replay {
 		{"get timeout", "GET", "/api/v1/services/hello", "/api/v1/services/{name}", 504, errProvider(context.DeadlineExceeded)},
 		{"get upstream error", "GET", "/api/v1/services/hello", "/api/v1/services/{name}", 502, errProvider(errors.New("upstream exploded"))},
 		{"get cancelled", "GET", "/api/v1/services/hello", "/api/v1/services/{name}", 503, errProvider(context.Canceled)},
+		{"list limited", "GET", limited + "/api/v1/services", "/api/v1/services", 429, fixtures},
+		{"get limited", "GET", limited + "/api/v1/services/hello", "/api/v1/services/{name}", 429, fixtures},
+		{"health is not limited", "GET", limited + "/health", "/health", 200, fixtures},
+		{"health panic", "GET", "/health", "/health", 500, panics},
+		{"list panic", "GET", "/api/v1/services", "/api/v1/services", 500, panics},
+		{"get panic", "GET", "/api/v1/services/hello", "/api/v1/services/{name}", 500, panics},
 		{"post on health", "POST", "/health", "/health", 405, fixtures},
 		{"post on list", "POST", "/api/v1/services", "/api/v1/services", 405, fixtures},
 		{"delete on item", "DELETE", "/api/v1/services/hello", "/api/v1/services/{name}", 405, fixtures},
@@ -125,7 +151,7 @@ func TestOpenAPIAnswersMatchDescription(t *testing.T) {
 	sp := loadSpec(t)
 	for _, tc := range replayTable() {
 		t.Run(tc.name, func(t *testing.T) {
-			rec, _ := serve(t, tc.prov(t), tc.method, tc.path)
+			rec := tc.answer(t)
 			if rec.Code != tc.status {
 				t.Fatalf("status = %d, want the replayed %d", rec.Code, tc.status)
 			}
@@ -196,8 +222,6 @@ func (sp spec) validate(schema map[string]any, v any) error {
 		func() error { return sp.checkType(schema, v) },
 		func() error { return sp.checkObject(schema, v) },
 		func() error { return sp.checkArray(schema, v) },
-		func() error { return sp.checkString(schema, v) },
-		func() error { return sp.checkNumber(schema, v) },
 		func() error { return sp.checkOneOf(schema, v) },
 	} {
 		if err := check(); err != nil {
@@ -340,56 +364,6 @@ func (sp spec) checkArray(schema map[string]any, v any) error {
 	return nil
 }
 
-func (sp spec) checkString(schema map[string]any, v any) error {
-	raw, present := schema["maxLength"]
-	if !present {
-		return nil
-	}
-	limit, ok := raw.(float64)
-	if !ok {
-		return errors.New("validator: maxLength must be a number")
-	}
-	s, isStr := v.(string)
-	if !isStr {
-		return fmt.Errorf("maxLength used on a value of kind %s", kind(v))
-	}
-	if n := len([]rune(s)); float64(n) > limit {
-		return fmt.Errorf("string of %d characters is above maxLength %v", n, limit)
-	}
-	return nil
-}
-
-func (sp spec) checkNumber(schema map[string]any, v any) error {
-	low, hasLow := schema["minimum"]
-	high, hasHigh := schema["maximum"]
-	if !hasLow && !hasHigh {
-		return nil
-	}
-	f, isNum := v.(float64)
-	if !isNum {
-		return fmt.Errorf("number keywords used on a value of kind %s", kind(v))
-	}
-	if hasLow {
-		limit, ok := low.(float64)
-		if !ok {
-			return errors.New("validator: minimum must be a number")
-		}
-		if f < limit {
-			return fmt.Errorf("number %v is below minimum %v", f, limit)
-		}
-	}
-	if hasHigh {
-		limit, ok := high.(float64)
-		if !ok {
-			return errors.New("validator: maximum must be a number")
-		}
-		if f > limit {
-			return fmt.Errorf("number %v is above maximum %v", f, limit)
-		}
-	}
-	return nil
-}
-
 // checkOneOf follows JSON Schema: the value must match exactly one branch.
 func (sp spec) checkOneOf(schema map[string]any, v any) error {
 	raw, present := schema["oneOf"]
@@ -498,50 +472,76 @@ func TestOpenAPIUsesOnlyCheckedKeywords(t *testing.T) {
 	}
 }
 
-// allSchemas collects the schema objects of the document.
+// allSchemas collects the schema objects of the document, by position.
 func allSchemas(root map[string]any) []map[string]any {
 	var out []map[string]any
-	out = walkSchemas(keys(root["paths"]), out)
-	return walkSchemas(keys(root["components"]), out)
+	for _, s := range keys(keys(root["components"])["schemas"]) {
+		out = nestedSchemas(s, out)
+	}
+	for _, item := range keys(root["paths"]) {
+		op := keys(keys(item)["get"])
+		for _, p := range list(op["parameters"]) {
+			out = nestedSchemas(keys(p)["schema"], out)
+		}
+		for _, r := range keys(op["responses"]) {
+			for _, media := range keys(keys(r)["content"]) {
+				out = nestedSchemas(keys(media)["schema"], out)
+			}
+		}
+	}
+	return out
 }
 
-// walkSchemas visits every node below v. A node is a schema when it carries a
-// keyword of the fixed list, which tells it apart from path items, operations
-// and responses, none of which use one.
-func walkSchemas(v any, out []map[string]any) []map[string]any {
-	if arr := list(v); arr != nil {
-		for _, e := range arr {
-			out = walkSchemas(e, out)
-		}
-		return out
-	}
+// nestedSchemas adds a schema and the schemas it holds.
+func nestedSchemas(v any, out []map[string]any) []map[string]any {
 	m := keys(v)
 	if m == nil {
 		return out
 	}
-	if isSchema(m) {
-		out = append(out, m)
+	out = append(out, m)
+	for _, s := range keys(m["properties"]) {
+		out = nestedSchemas(s, out)
 	}
-	for _, child := range mapValues(m) {
-		out = walkSchemas(child, out)
+	for _, s := range list(m["oneOf"]) {
+		out = nestedSchemas(s, out)
 	}
-	return out
+	return nestedSchemas(m["items"], out)
 }
 
-// isSchema reports whether the object carries a marker keyword.
-func isSchema(m map[string]any) bool {
-	for k := range m {
-		if schemaMarker(k) {
-			return true
+// parameter returns the documented schema of a query parameter of the list.
+func (sp spec) parameter(t *testing.T, name string) map[string]any {
+	t.Helper()
+	for _, p := range list(sp.op("/api/v1/services")["parameters"]) {
+		if keys(p)["name"] == name {
+			return keys(keys(p)["schema"])
 		}
 	}
-	return false
+	t.Fatalf("parameter %s is not documented", name)
+	return nil
 }
 
-func mapValues(m map[string]any) []any {
-	out := make([]any, 0, len(m))
-	for _, v := range m {
-		out = append(out, v)
+func TestOpenAPIParameterBounds(t *testing.T) {
+	sp := loadSpec(t)
+	size, token := sp.parameter(t, "page_size"), sp.parameter(t, "page_token")
+	low, _ := size["minimum"].(float64)
+	high, _ := size["maximum"].(float64)
+	longest, _ := token["maxLength"].(float64)
+	tests := []struct {
+		query string
+		value string
+		want  string // fixed message, empty for 200
+	}{
+		{"page_size", strconv.Itoa(int(low)), ""},
+		{"page_size", strconv.Itoa(int(low) - 1), "invalid page_size"},
+		{"page_size", strconv.Itoa(int(high)), ""},
+		{"page_size", strconv.Itoa(int(high) + 1), "invalid page_size"},
+		{"page_token", strings.Repeat("0", int(longest)-1) + "1", ""},
+		{"page_token", strings.Repeat("0", int(longest)) + "1", "invalid page_token"},
 	}
-	return out
+	for _, tc := range tests {
+		rec, _ := serve(t, fixtures(t), "GET", "/api/v1/services?"+tc.query+"="+tc.value)
+		if ok := rec.Code == 200; ok != (tc.want == "") || !strings.Contains(rec.Body.String(), tc.want) {
+			t.Errorf("%s with %d characters: %d %s", tc.query, len(tc.value), rec.Code, rec.Body)
+		}
+	}
 }
