@@ -193,6 +193,11 @@ tasks:
         docker run --rm -v "{{.TASKFILE_DIR}}/.tools:/in" {{.TRIVY_IMAGE}}
         image --input /in/image.tar --severity HIGH,CRITICAL --exit-code 1
 
+  tools:outdated:
+    desc: List the pinned tools behind their latest release (read only, needs the network)
+    cmds:
+      - go run ./dev/outdated
+
   infra:tool:
     desc: Install the pinned OpenTofu into .tools/bin (SHA-256 verified) and fail unless it is exactly the pinned version
     cmds:
