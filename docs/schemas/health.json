@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Health",
+  "type": "object",
+  "description": "Liveness answer.",
+  "properties": {
+    "status": {
+      "type": "string",
+      "description": "Always ok."
+    },
+    "provider": {
+      "type": "string",
+      "description": "Name of the active provider."
+    }
+  },
+  "required": [
+    "status",
+    "provider"
+  ]
+}

@@ -103,7 +103,7 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request) {
 		services = []provider.Service{} // encode [] rather than null
 	}
 	if page.Size == 0 {
-		writeJSON(w, http.StatusOK, services) // the pre-pagination shape, kept until v1.0.0
+		writeJSON(w, http.StatusOK, services) // the shape without pagination, frozen for all of v1
 		return
 	}
 	writeJSON(w, http.StatusOK, pageResponse{Services: services, NextPageToken: next})

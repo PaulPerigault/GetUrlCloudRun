@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ServicePage",
+  "type": "object",
+  "description": "One page of the list, returned when a pagination parameter is given.",
+  "properties": {
+    "services": {
+      "type": "array",
+      "description": "Services of this page, sorted by name.",
+      "items": {
+        "$ref": "service.json"
+      }
+    },
+    "next_page_token": {
+      "type": "string",
+      "description": "Opaque token of the next page. Absent on the last page."
+    }
+  },
+  "required": [
+    "services"
+  ]
+}

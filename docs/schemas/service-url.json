@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ServiceURL",
+  "type": "object",
+  "description": "The URL of one service.",
+  "properties": {
+    "url": {
+      "type": "string",
+      "description": "URL assigned by Cloud Run."
+    }
+  },
+  "required": [
+    "url"
+  ]
+}
